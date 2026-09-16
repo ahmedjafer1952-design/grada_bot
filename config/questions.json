@@ -1,0 +1,144 @@
+[
+  {
+    "key": "student_name",
+    "label": "اسم الطالب",
+    "question": "شنو اسمك الكامل؟ ✍️",
+    "type": "text",
+    "required": true
+  },
+  {
+    "key": "college",
+    "label": "الكلية",
+    "question": "شنو اسم الكلية؟ 🎓",
+    "type": "text",
+    "required": true
+  },
+  {
+    "key": "department",
+    "label": "القسم",
+    "question": "شنو اسم القسم؟ 📚",
+    "type": "text",
+    "required": true
+  },
+  {
+    "key": "package_type",
+    "label": "نوع البكج",
+    "question": "اختر نوع البكج اللي تريده 🎁",
+    "type": "single_choice",
+    "options": ["عادي", "ملكي", "أمريكي", "أمريكي مكس"],
+    "required": true
+  },
+  {
+    "key": "cap_type",
+    "label": "نوع القبعة",
+    "question": "اختر نوع القبعة 🎓",
+    "type": "single_choice",
+    "options": ["عادي", "ملكي", "توكسيدو"],
+    "required": true
+  },
+  {
+    "key": "cap_sash_match",
+    "label": "تطعيم القبعة بألوان الوشاح",
+    "question": "هل تريد تطعيم القبعة بألوان الوشاح؟",
+    "type": "yes_no",
+    "required": true
+  },
+  {
+    "key": "cap_embroidery_top",
+    "label": "تطريز القبعة من الأعلى",
+    "question": "إذا تريد تطريز على القبعة من الأعلى: أرسل صورة توضح الشكل المطلوب 📷، أو اكتب وصف نصي إذا ما عندك صورة.\nوإذا ما تريد تطريز بالمرة اكتب: بدون",
+    "type": "photo_or_text",
+    "required": true
+  },
+  {
+    "key": "cap_embroidery_side",
+    "label": "تطريز القبعة من الجانب",
+    "question": "نفس الشي بالنسبة لتطريز جانب القبعة: أرسل صورة 📷 أو اكتب وصف، أو اكتب: بدون",
+    "type": "photo_or_text",
+    "required": true
+  },
+  {
+    "key": "cap_size_cm",
+    "label": "قياس القبعة (سم)",
+    "question": "شنو قياس محيط راسك بالسنتيمتر؟ 📏 (مثال: 58)",
+    "type": "text",
+    "required": true
+  },
+  {
+    "key": "sash_type",
+    "label": "نوع الوشاح",
+    "question": "اختر نوع الوشاح 🎗️",
+    "type": "single_choice",
+    "options": ["عادي", "ملكي مثلث", "ملكي سداسي"],
+    "required": true
+  },
+  {
+    "key": "sash_color",
+    "label": "لون الوشاح",
+    "question": "أرسل صورة للون الوشاح اللي تريده 📷، أو اكتب اسم اللون إذا ما عندك صورة",
+    "type": "photo_or_text",
+    "required": true
+  },
+  {
+    "key": "oxford_sash",
+    "label": "وشاح الأوكسفورد مع البكج الأمريكي",
+    "question": "بما انك اخترت البكج الأمريكي، هذا يجي وياه تلقائيًا وشاح الأوكسفورد 🎓\nأرسل صورة توضح التصميم اللي تريده لهذا الوشاح 📷، أو اكتب وصف إذا ما عندك صورة",
+    "type": "photo_or_text",
+    "required": true,
+    "condition": {
+      "field": "package_type",
+      "in": ["أمريكي", "أمريكي مكس"]
+    }
+  },
+  {
+    "key": "sash_embroidery_right",
+    "label": "تطريز الوشاح - جانب أيمن",
+    "question": "أرسل صورة أو اكتب وصف التطريز المطلوب بالجانب الأيمن من الوشاح 📷، أو اكتب: بدون",
+    "type": "photo_or_text",
+    "required": true
+  },
+  {
+    "key": "sash_embroidery_left",
+    "label": "تطريز الوشاح - جانب أيسر",
+    "question": "أرسل صورة أو اكتب وصف التطريز المطلوب بالجانب الأيسر من الوشاح 📷، أو اكتب: بدون",
+    "type": "photo_or_text",
+    "required": true
+  },
+  {
+    "key": "sash_embroidery_back",
+    "label": "تطريز الوشاح - الظهر",
+    "question": "أرسل صورة أو اكتب وصف التطريز المطلوب بظهر الوشاح 📷، أو اكتب: بدون",
+    "type": "photo_or_text",
+    "required": true
+  },
+  {
+    "key": "robe_size",
+    "label": "قياس الروب",
+    "question": "اختر قياس الروب 👗",
+    "type": "single_choice",
+    "options": ["S", "M", "L", "XL", "XXL"],
+    "required": true
+  },
+  {
+    "key": "robe_pleats",
+    "label": "كسرات الروب",
+    "question": "هل تريد كسرات؟ اختر منطقة وحدة أو أكثر، وبعدها اضغط \"تم الاختيار\"",
+    "type": "multi_choice",
+    "options": ["ظهر", "كتف", "صدر", "بدون"],
+    "required": true
+  },
+  {
+    "key": "sleeve_shape",
+    "label": "شكل الردن (الأكمام)",
+    "question": "أرسل صورة توضح شكل الردن اللي تريده 📷، أو اكتب وصف إذا ما عندك صورة",
+    "type": "photo_or_text",
+    "required": true
+  },
+  {
+    "key": "extra_notes",
+    "label": "ملاحظات إضافية",
+    "question": "أي ملاحظات إضافية عن الطلب؟ (اكتب ملاحظتك، أو اضغط تخطي)",
+    "type": "text",
+    "required": false
+  }
+]
