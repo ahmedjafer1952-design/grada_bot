@@ -2,7 +2,8 @@
 cd /d "%~dp0"
 if not exist logs mkdir logs
 set PYTHONIOENCODING=utf-8
-start "" http://localhost:5000
+rem نفتح المتصفح بعد 5 ثواني حتى يكون النظام جاهز
+start "" cmd /c "timeout /t 5 /nobreak >nul & start http://localhost:5000"
 :loop
 echo [%date% %time%] Starting reception... >> logs\reception.log
 python -m reception >> logs\reception.log 2>&1
