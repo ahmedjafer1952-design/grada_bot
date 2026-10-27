@@ -2,7 +2,7 @@
 cd /d "%~dp0"
 if not exist logs mkdir logs
 set PYTHONIOENCODING=utf-8
-rem نفتح المتصفح بعد 5 ثواني حتى يكون النظام جاهز
+rem Open the browser after 5 seconds so the server is ready
 start "" cmd /c "timeout /t 5 /nobreak >nul & start http://localhost:5000"
 :loop
 echo [%date% %time%] Starting reception... >> logs\reception.log
