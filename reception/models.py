@@ -98,6 +98,9 @@ class Invoice(Base):
     number: Mapped[str] = mapped_column(String(30), unique=True, default="")
     customer_name: Mapped[str] = mapped_column(String(120))
     customer_phone: Mapped[str] = mapped_column(String(30), default="")
+    customer_area: Mapped[str] = mapped_column(String(80), default="", server_default="", index=True)
+    # الزبون من وين عرف بالمحل (فيسبوك، انستغرام، صديق...)
+    ad_source: Mapped[str] = mapped_column(String(80), default="", server_default="", index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, index=True)
     discount: Mapped[int] = mapped_column(Integer, default=0)
     paid: Mapped[int] = mapped_column(Integer, default=0)
@@ -106,6 +109,9 @@ class Invoice(Base):
 
     items: Mapped[list["InvoiceItem"]] = relationship(
         back_populates="invoice", cascade="all, delete-orphan", order_by="InvoiceItem.id"
+    )
+    payments: Mapped[list["Payment"]] = relationship(
+        back_populates="invoice", cascade="all, delete-orphan", order_by="Payment.id"
     )
 
     @property
@@ -143,3 +149,18 @@ class InvoiceItem(Base):
     @property
     def line_total(self) -> int:
         return self.quantity * self.unit_price
+
+
+class Payment(Base):
+    """كل مبلغ استلمناه وتاريخه، حتى الدخل اليومي ينحسب بيوم استلام الفلوس مو بيوم الفاتورة.
+    invoice.paid = مجموع هذه الدفعات (والتعديل اليدوي ينسجل كدفعة بالفرق، ممكن تكون سالبة)."""
+
+    __tablename__ = "payments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    invoice_id: Mapped[int] = mapped_column(ForeignKey("invoices.id"))
+    amount: Mapped[int] = mapped_column(Integer)
+    paid_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, index=True)
+    received_by: Mapped[str] = mapped_column(String(50), default="")
+
+    invoice: Mapped[Invoice] = relationship(back_populates="payments")

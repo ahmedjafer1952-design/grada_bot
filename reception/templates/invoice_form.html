@@ -9,7 +9,11 @@
     <div class="grid">
       <div class="field"><label>اسم الزبون *</label><input name="customer_name" value="{{ v.get('customer_name', '') }}" required autofocus></div>
       <div class="field"><label>رقم الهاتف</label><input name="customer_phone" value="{{ v.get('customer_phone', '') }}" dir="ltr"></div>
+      <div class="field"><label>المنطقة</label><input name="customer_area" value="{{ v.get('customer_area', '') }}" list="areas-list" placeholder="مثلاً: الكرادة"></div>
+      <div class="field"><label>من وين عرف بينا (الإعلان)</label><input name="ad_source" value="{{ v.get('ad_source', '') }}" list="sources-list" placeholder="اختار أو اكتب"></div>
     </div>
+    <datalist id="areas-list">{% for a in areas %}<option value="{{ a }}">{% endfor %}</datalist>
+    <datalist id="sources-list">{% for s in ad_sources %}<option value="{{ s }}">{% endfor %}</datalist>
   </div>
 
   <div class="card table-wrap">

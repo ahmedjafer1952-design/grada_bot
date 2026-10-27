@@ -23,10 +23,10 @@ from flask import (
     session,
     url_for,
 )
-from sqlalchemy import create_engine, func, or_, select
+from sqlalchemy import create_engine, func, inspect, or_, select, text
 from sqlalchemy.orm import scoped_session, selectinload, sessionmaker
 
-from .models import Attendance, Base, Employee, Invoice, InvoiceItem, User
+from .models import Attendance, Base, Employee, Invoice, InvoiceItem, Payment, User
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
@@ -38,6 +38,12 @@ DATABASE_URL = os.getenv("RECEPTION_DATABASE_URL", f"sqlite:///{DATA_DIR / 'rece
 STORE_NAME = os.getenv("RECEPTION_STORE_NAME", "GRADA STORE")
 STORE_PHONE = os.getenv("RECEPTION_STORE_PHONE", "")
 STORE_ADDRESS = os.getenv("RECEPTION_STORE_ADDRESS", "")
+
+# اقتراحات تطلع بخانة "من وين عرف بينا"، وتنضاف لها تلقائياً أي قيمة جديدة تنكتب بفاتورة
+DEFAULT_AD_SOURCES = [
+    "فيسبوك", "انستغرام", "تيك توك", "سناب شات", "واتساب", "تليكرام",
+    "صديق / معرفة", "زبون سابق", "مرّ من يم المحل",
+]
 
 
 def _secret_key() -> str:
@@ -65,7 +71,11 @@ app.permanent_session_lifetime = timedelta(hours=12)
 
 def init_db() -> None:
     """ينشئ الجداول، وأول مرة ينشئ حساب المدير."""
+    had_payments = inspect(engine).has_table("payments")
     Base.metadata.create_all(engine)
+    _add_missing_columns()
+    if not had_payments:
+        _backfill_payments()
     if db.scalar(select(func.count(User.id))) == 0:
         password = os.getenv("RECEPTION_ADMIN_PASSWORD", "").strip() or "admin"
         admin = User(username="admin", role="admin")
@@ -74,6 +84,30 @@ def init_db() -> None:
         db.commit()
         print(f"✅ تم إنشاء حساب المدير: admin / {password}  (غيّر كلمة السر من صفحة المستخدمين)")
     db.remove()
+
+
+def _add_missing_columns() -> None:
+    """create_all ما يضيف أعمدة جديدة لجدول موجود، فنضيفها هنا حتى قاعدة البيانات القديمة تشتغل."""
+    existing = {c["name"] for c in inspect(engine).get_columns("invoices")}
+    with engine.begin() as conn:
+        for col in ("customer_area", "ad_source"):
+            if col not in existing:
+                conn.execute(text(f"ALTER TABLE invoices ADD COLUMN {col} VARCHAR(80) NOT NULL DEFAULT ''"))
+
+
+def _backfill_payments() -> None:
+    """أول مرة ينضاف جدول الدفعات: المدفوع بالفواتير القديمة ينحسب بيوم الفاتورة."""
+    for inv in db.scalars(select(Invoice).where(Invoice.paid > 0)):
+        db.add(Payment(invoice_id=inv.id, amount=inv.paid, paid_at=inv.created_at, received_by=inv.created_by))
+    db.commit()
+
+
+def _set_paid(inv: Invoice, new_paid: int) -> None:
+    """يغيّر المدفوع ويسجّل الفرق كدفعة بوقت هسه."""
+    diff = new_paid - (inv.paid or 0)
+    if diff:
+        inv.payments.append(Payment(amount=diff, paid_at=datetime.now(), received_by=g.user.username))
+    inv.paid = new_paid
 
 
 @app.teardown_appcontext
@@ -192,7 +226,10 @@ def dashboard():
         "dashboard.html",
         todays_count=len(todays),
         todays_total=sum(i.total for i in todays),
-        todays_paid=sum(min(i.paid, i.total) for i in todays),
+        todays_paid=_collected(start, start + timedelta(days=1)),
+        month_paid=_collected(
+            datetime.combine(today.replace(day=1), datetime.min.time()), start + timedelta(days=1)
+        ),
         present=present,
         active_count=active_count,
         recent=recent,
@@ -226,6 +263,8 @@ def _invoice_form(invoice: Invoice | None):
         v = {
             "customer_name": invoice.customer_name,
             "customer_phone": invoice.customer_phone,
+            "customer_area": invoice.customer_area,
+            "ad_source": invoice.ad_source,
             "discount": invoice.discount,
             "paid": invoice.paid,
             "notes": invoice.notes,
@@ -233,7 +272,19 @@ def _invoice_form(invoice: Invoice | None):
         rows = [(i.description, i.quantity, i.unit_price) for i in invoice.items]
     else:
         v, rows = {}, []
-    return render_template("invoice_form.html", invoice=invoice, v=v, rows=rows)
+    return render_template(
+        "invoice_form.html", invoice=invoice, v=v, rows=rows, **_suggestions()
+    )
+
+
+def _distinct(column) -> list[str]:
+    return [x for x in db.scalars(select(column).distinct().order_by(column)) if x]
+
+
+def _suggestions() -> dict:
+    """القيم السابقة للمناطق ومصادر الإعلان، حتى تنكتب بنفس الشكل كل مرة."""
+    sources = DEFAULT_AD_SOURCES + [s for s in _distinct(Invoice.ad_source) if s not in DEFAULT_AD_SOURCES]
+    return {"areas": _distinct(Invoice.customer_area), "ad_sources": sources}
 
 
 @app.route("/invoices")
@@ -242,7 +293,13 @@ def invoices():
     q = request.args.get("q", "").strip()
     date_from = _date(request.args.get("from"))
     date_to = _date(request.args.get("to"))
-    stmt = select(Invoice).order_by(Invoice.id.desc())
+    area = request.args.get("area", "").strip()
+    source = request.args.get("source", "").strip()
+    stmt = select(Invoice).options(selectinload(Invoice.items)).order_by(Invoice.id.desc())
+    if area:
+        stmt = stmt.where(Invoice.customer_area == area)
+    if source:
+        stmt = stmt.where(Invoice.ad_source == source)
     if q:
         like = f"%{q}%"
         stmt = stmt.where(or_(Invoice.customer_name.like(like), Invoice.customer_phone.like(like), Invoice.number.like(like)))
@@ -257,6 +314,9 @@ def invoices():
         q=q,
         date_from=request.args.get("from", ""),
         date_to=request.args.get("to", ""),
+        area=area,
+        source=source,
+        **_suggestions(),
         sum_total=sum(i.total for i in rows),
         sum_paid=sum(min(i.paid, i.total) for i in rows),
         sum_remaining=sum(i.remaining for i in rows),
@@ -275,12 +335,15 @@ def invoice_new():
         inv = Invoice(
             customer_name=name,
             customer_phone=request.form.get("customer_phone", "").strip(),
+            customer_area=request.form.get("customer_area", "").strip(),
+            ad_source=request.form.get("ad_source", "").strip(),
             discount=max(_int(request.form.get("discount")), 0),
-            paid=max(_int(request.form.get("paid")), 0),
+            paid=0,
             notes=request.form.get("notes", "").strip(),
             created_by=g.user.username,
             items=items,
         )
+        _set_paid(inv, max(_int(request.form.get("paid")), 0))
         db.add(inv)
         db.flush()
         inv.number = f"{inv.id:06d}"
@@ -311,8 +374,10 @@ def invoice_edit(invoice_id: int):
             return _invoice_form(inv)
         inv.customer_name = name
         inv.customer_phone = request.form.get("customer_phone", "").strip()
+        inv.customer_area = request.form.get("customer_area", "").strip()
+        inv.ad_source = request.form.get("ad_source", "").strip()
         inv.discount = max(_int(request.form.get("discount")), 0)
-        inv.paid = max(_int(request.form.get("paid")), 0)
+        _set_paid(inv, max(_int(request.form.get("paid")), 0))
         inv.notes = request.form.get("notes", "").strip()
         inv.items = items
         db.commit()
@@ -329,7 +394,7 @@ def invoice_pay(invoice_id: int):
     if amount <= 0:
         flash("اكتب مبلغ صحيح.", "error")
     else:
-        inv.paid += amount
+        _set_paid(inv, inv.paid + amount)
         db.commit()
         flash(f"تم تسجيل دفعة {money(amount)}.", "success")
     return redirect(url_for("invoice_view", invoice_id=inv.id))
@@ -343,6 +408,108 @@ def invoice_delete(invoice_id: int):
     db.commit()
     flash(f"تم حذف الفاتورة رقم {inv.number}.", "success")
     return redirect(url_for("invoices"))
+
+
+def _collected(start: datetime, end: datetime) -> int:
+    return db.scalar(
+        select(func.coalesce(func.sum(Payment.amount), 0)).where(Payment.paid_at >= start, Payment.paid_at < end)
+    )
+
+
+@app.route("/reports/income")
+@admin_required
+def income_report():
+    """الدخل اليومي لشهر معيّن + الدخل الشهري لسنة كاملة."""
+    try:
+        first = datetime.strptime(request.args.get("month", ""), "%Y-%m").date()
+    except ValueError:
+        first = date.today().replace(day=1)
+    days_in_month = calendar.monthrange(first.year, first.month)[1]
+    year_start = datetime(first.year, 1, 1)
+    year_end = datetime(first.year + 1, 1, 1)
+
+    invoices_year = db.scalars(
+        select(Invoice).options(selectinload(Invoice.items))
+        .where(Invoice.created_at >= year_start, Invoice.created_at < year_end)
+    ).all()
+    payments_year = db.scalars(
+        select(Payment).where(Payment.paid_at >= year_start, Payment.paid_at < year_end)
+    ).all()
+
+    def empty():
+        return {"customers": 0, "sales": 0, "collected": 0}
+
+    daily = {d: empty() for d in range(1, days_in_month + 1)}
+    monthly = {m: empty() for m in range(1, 13)}
+    for inv in invoices_year:
+        monthly[inv.created_at.month]["customers"] += 1
+        monthly[inv.created_at.month]["sales"] += inv.total
+        if inv.created_at.month == first.month:
+            daily[inv.created_at.day]["customers"] += 1
+            daily[inv.created_at.day]["sales"] += inv.total
+    for p in payments_year:
+        monthly[p.paid_at.month]["collected"] += p.amount
+        if p.paid_at.month == first.month:
+            daily[p.paid_at.day]["collected"] += p.amount
+
+    today = date.today()
+    daily_rows = [
+        {"day": date(first.year, first.month, d), **v}
+        for d, v in daily.items()
+        if date(first.year, first.month, d) <= today or v["customers"] or v["collected"]
+    ]
+    month_totals = monthly[first.month]
+    active_days = sum(1 for r in daily_rows if r["customers"])
+    return render_template(
+        "income_report.html",
+        month=first.strftime("%Y-%m"),
+        year=first.year,
+        daily_rows=list(reversed(daily_rows)),
+        monthly_rows=[{"month": m, **v} for m, v in monthly.items()],
+        month_totals=month_totals,
+        year_totals={k: sum(v[k] for v in monthly.values()) for k in ("customers", "sales", "collected")},
+        avg_customers=round(month_totals["customers"] / active_days, 1) if active_days else 0,
+        avg_collected=round(month_totals["collected"] / len(daily_rows)) if daily_rows else 0,
+        max_collected=max((r["collected"] for r in daily_rows), default=0),
+    )
+
+
+@app.route("/reports/customers")
+@admin_required
+def customers_report():
+    """المبيعات حسب منطقة الزبون وحسب الإعلان اللي جابه."""
+    date_from = _date(request.args.get("from"), date.today().replace(day=1))
+    date_to = _date(request.args.get("to"), date.today())
+    rows = db.scalars(
+        select(Invoice)
+        .options(selectinload(Invoice.items))
+        .where(
+            Invoice.created_at >= datetime.combine(date_from, datetime.min.time()),
+            Invoice.created_at < datetime.combine(date_to + timedelta(days=1), datetime.min.time()),
+        )
+    ).all()
+
+    def group(key) -> list[dict]:
+        groups: dict[str, dict] = {}
+        for inv in rows:
+            name = getattr(inv, key) or "غير محدد"
+            gr = groups.setdefault(name, {"name": name, "value": getattr(inv, key), "count": 0, "total": 0})
+            gr["count"] += 1
+            gr["total"] += inv.total
+        result = sorted(groups.values(), key=lambda x: (x["count"], x["total"]), reverse=True)
+        for gr in result:
+            gr["share"] = round(gr["count"] * 100 / len(rows)) if rows else 0
+        return result
+
+    return render_template(
+        "customers_report.html",
+        by_area=group("customer_area"),
+        by_source=group("ad_source"),
+        count=len(rows),
+        total=sum(i.total for i in rows),
+        date_from=date_from.isoformat(),
+        date_to=date_to.isoformat(),
+    )
 
 
 # ---------------------------------------------------------------- الموظفين

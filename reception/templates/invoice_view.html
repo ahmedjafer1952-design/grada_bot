@@ -27,6 +27,7 @@
       <div><b>التاريخ:</b> {{ inv.created_at.strftime('%Y-%m-%d') }} {{ inv.created_at|hm }}</div>
       <div><b>الزبون:</b> {{ inv.customer_name }}</div>
       {% if inv.customer_phone %}<div><b>الهاتف:</b> <span dir="ltr">{{ inv.customer_phone }}</span></div>{% endif %}
+      {% if inv.customer_area %}<div><b>المنطقة:</b> {{ inv.customer_area }}</div>{% endif %}
     </div>
   </div>
 
@@ -65,5 +66,5 @@
   <span>{% include "_status.html" %}</span>
 </form>
 {% endif %}
-<p class="muted no-print">أنشأها: {{ inv.created_by }}</p>
+<p class="muted no-print">أنشأها: {{ inv.created_by }}{% if inv.ad_source %} · عرف بينا من: {{ inv.ad_source }}{% endif %}</p>
 {% endblock %}

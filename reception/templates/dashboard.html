@@ -7,9 +7,10 @@
 </div>
 
 <div class="stats">
-  <div class="stat"><div class="label">فواتير اليوم</div><div class="value">{{ todays_count }}</div></div>
+  <div class="stat"><div class="label">زبائن اليوم</div><div class="value">{{ todays_count }}</div></div>
   <div class="stat"><div class="label">مبيعات اليوم</div><div class="value">{{ todays_total|money }}</div></div>
-  <div class="stat"><div class="label">المقبوض اليوم</div><div class="value">{{ todays_paid|money }}</div></div>
+  <div class="stat"><div class="label">دخل اليوم (المقبوض)</div><div class="value">{{ todays_paid|money }}</div></div>
+  <div class="stat"><div class="label">دخل هذا الشهر</div><div class="value">{{ month_paid|money }}</div></div>
   <div class="stat"><div class="label">ديون باقية ({{ unpaid_count }} فاتورة)</div><div class="value">{{ unpaid_total|money }}</div></div>
   <div class="stat"><div class="label">الموظفين الحاضرين اليوم</div><div class="value">{{ present }} / {{ active_count }}</div></div>
 </div>
