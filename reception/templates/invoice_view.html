@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}فاتورة {{ inv.number }}{% endblock %}
+{% block content %}
+<div class="page-head no-print">
+  <h1>فاتورة رقم {{ inv.number }} {% include "_status.html" %}</h1>
+  <div class="actions" style="margin:0">
+    <button class="btn" onclick="window.print()">🖨 طباعة</button>
+    <a class="btn secondary" href="{{ url_for('invoice_edit', invoice_id=inv.id) }}">تعديل</a>
+    {% if user.is_admin %}
+    <form class="inline" method="post" action="{{ url_for('invoice_delete', invoice_id=inv.id) }}" onsubmit="return confirm('متأكد تريد تحذف الفاتورة؟')">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <button class="btn danger">حذف</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="invoice-paper">
+  <div class="invoice-head">
+    <div>
+      <div class="store">{{ store_name }}</div>
+      {% if store_address %}<div class="muted">{{ store_address }}</div>{% endif %}
+      {% if store_phone %}<div class="muted" dir="ltr" style="text-align:right">{{ store_phone }}</div>{% endif %}
+    </div>
+    <div>
+      <div><b>فاتورة رقم:</b> {{ inv.number }}</div>
+      <div><b>التاريخ:</b> {{ inv.created_at.strftime('%Y-%m-%d') }} {{ inv.created_at|hm }}</div>
+      <div><b>الزبون:</b> {{ inv.customer_name }}</div>
+      {% if inv.customer_phone %}<div><b>الهاتف:</b> <span dir="ltr">{{ inv.customer_phone }}</span></div>{% endif %}
+    </div>
+  </div>
+
+  <div class="table-wrap">
+  <table>
+    <tr><th>#</th><th>الوصف</th><th class="num">العدد</th><th class="num">السعر</th><th class="num">المجموع</th></tr>
+    {% for it in inv.items %}
+    <tr>
+      <td>{{ loop.index }}</td>
+      <td>{{ it.description }}</td>
+      <td class="num">{{ it.quantity }}</td>
+      <td class="num">{{ it.unit_price|money }}</td>
+      <td class="num">{{ it.line_total|money }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  </div>
+
+  <div class="totals" style="margin-top:16px">
+    <div><span>المجموع</span><span class="num">{{ inv.subtotal|money }}</span></div>
+    {% if inv.discount %}<div><span>الخصم</span><span class="num">{{ inv.discount|money }}</span></div>{% endif %}
+    <div class="grand"><span>الصافي</span><span class="num">{{ inv.total|money }}</span></div>
+    <div><span>المدفوع</span><span class="num">{{ inv.paid|money }}</span></div>
+    <div><span>الباقي</span><span class="num">{{ inv.remaining|money }}</span></div>
+  </div>
+
+  {% if inv.notes %}<p><b>ملاحظات:</b> {{ inv.notes }}</p>{% endif %}
+  <p class="muted" style="text-align:center;margin-top:24px">شكراً لتعاملكم معنا</p>
+</div>
+
+{% if inv.remaining > 0 %}
+<form class="card no-print filters" method="post" action="{{ url_for('invoice_pay', invoice_id=inv.id) }}" style="margin-top:18px">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div class="field"><label>تسجيل دفعة جديدة (د.ع)</label><input name="amount" type="number" min="1" value="{{ inv.remaining }}"></div>
+  <button class="btn">تسجيل الدفعة</button>
+  <span>{% include "_status.html" %}</span>
+</form>
+{% endif %}
+<p class="muted no-print">أنشأها: {{ inv.created_by }}</p>
+{% endblock %}

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}الفواتير{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>الفواتير</h1>
+  <a class="btn" href="{{ url_for('invoice_new') }}">+ فاتورة جديدة</a>
+</div>
+
+<form class="card filters" method="get">
+  <div class="field"><label>بحث (اسم، هاتف، رقم فاتورة)</label><input name="q" value="{{ q }}"></div>
+  <div class="field"><label>من تاريخ</label><input type="date" name="from" value="{{ date_from }}"></div>
+  <div class="field"><label>إلى تاريخ</label><input type="date" name="to" value="{{ date_to }}"></div>
+  <button class="btn">بحث</button>
+  <a class="btn secondary" href="{{ url_for('invoices') }}">مسح</a>
+</form>
+
+<div class="stats">
+  <div class="stat"><div class="label">عدد الفواتير</div><div class="value">{{ invoices|length }}</div></div>
+  <div class="stat"><div class="label">المجموع</div><div class="value">{{ sum_total|money }}</div></div>
+  <div class="stat"><div class="label">المقبوض</div><div class="value">{{ sum_paid|money }}</div></div>
+  <div class="stat"><div class="label">الباقي</div><div class="value">{{ sum_remaining|money }}</div></div>
+</div>
+
+<div class="card table-wrap">
+  {% if invoices %}
+  <table>
+    <tr><th>الرقم</th><th>الزبون</th><th>الهاتف</th><th>التاريخ</th><th class="num">المجموع</th><th class="num">الباقي</th><th>الحالة</th></tr>
+    {% for inv in invoices %}
+    <tr>
+      <td><a href="{{ url_for('invoice_view', invoice_id=inv.id) }}">{{ inv.number }}</a></td>
+      <td>{{ inv.customer_name }}</td>
+      <td dir="ltr" style="text-align:right">{{ inv.customer_phone }}</td>
+      <td>{{ inv.created_at.strftime('%Y-%m-%d') }}</td>
+      <td class="num">{{ inv.total|money }}</td>
+      <td class="num">{{ inv.remaining|money }}</td>
+      <td>{% include "_status.html" %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted">ما أكو فواتير.</p>
+  {% endif %}
+</div>
+{% endblock %}

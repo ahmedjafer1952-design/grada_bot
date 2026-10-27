@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}تسجيل الدخول{% endblock %}
+{% block content %}
+<div class="center-page" style="min-height: 80vh">
+  <div class="center-box">
+    <h1>{{ store_name }}</h1>
+    <p class="muted">نظام الاستقبال</p>
+    <form method="post" class="card">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <div class="field">
+        <label for="username">اسم المستخدم</label>
+        <input id="username" name="username" required autofocus>
+      </div>
+      <div class="field">
+        <label for="password">كلمة السر</label>
+        <input id="password" name="password" type="password" required>
+      </div>
+      <button class="btn" style="width:100%">دخول</button>
+    </form>
+    <a href="{{ url_for('checkin') }}">تسجيل حضور الموظفين ←</a>
+  </div>
+</div>
+{% endblock %}

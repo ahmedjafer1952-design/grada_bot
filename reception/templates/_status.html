@@ -1,0 +1,1 @@
+{% set s = inv.status %}<span class="badge {{ 'green' if s == 'مدفوعة' else ('amber' if s == 'مدفوعة جزئياً' else 'red') }}">{{ s }}</span>

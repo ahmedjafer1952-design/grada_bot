@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ 'تعديل موظف' if emp else 'موظف جديد' }}{% endblock %}
+{% block content %}
+{% macro val(field, default='') -%}
+  {%- if form.get(field) is not none -%}{{ form.get(field) }}
+  {%- elif emp and emp[field] is not none -%}{{ emp[field] }}
+  {%- else -%}{{ default }}{%- endif -%}
+{%- endmacro %}
+<h1>{{ 'تعديل: ' ~ emp.name if emp else 'موظف جديد' }}</h1>
+<form method="post" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div class="grid">
+    <div class="field"><label>الاسم الكامل *</label><input name="name" value="{{ val('name') }}" required autofocus></div>
+    <div class="field"><label>الوظيفة</label><input name="job_title" value="{{ val('job_title') }}"></div>
+    <div class="field"><label>رقم الهاتف</label><input name="phone" value="{{ val('phone') }}" dir="ltr"></div>
+    <div class="field"><label>الراتب الشهري (د.ع)</label><input name="salary" type="number" min="0" value="{{ val('salary', 0) }}"></div>
+    <div class="field"><label>تاريخ التعيين</label><input name="hire_date" type="date" value="{{ val('hire_date') }}"></div>
+    <div class="field">
+      <label>الرمز السري للحضور {{ '(اتركه فارغ إذا ما تريد تغيّره)' if emp else '*' }}</label>
+      <input name="pin" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" placeholder="4 إلى 8 أرقام" dir="ltr" autocomplete="off" {{ '' if emp else 'required' }}>
+    </div>
+    <div class="field"><label>رقم الموظف بجهاز البصمة (للمستقبل)</label><input name="device_user_id" value="{{ val('device_user_id') }}" dir="ltr"></div>
+  </div>
+  <div class="field"><label>ملاحظات</label><textarea name="notes">{{ val('notes') }}</textarea></div>
+  <div class="actions">
+    <button class="btn">حفظ</button>
+    <a class="btn secondary" href="{{ url_for('employees') }}">إلغاء</a>
+  </div>
+</form>
+{% endblock %}

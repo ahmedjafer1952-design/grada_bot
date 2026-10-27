@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}الحضور{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>الحضور — {{ day }}</h1>
+  <div class="actions" style="margin:0">
+    <a class="btn secondary small" href="{{ url_for('attendance', day=prev_day.isoformat()) }}">→ اليوم السابق</a>
+    <form method="get" class="inline"><input type="date" name="day" value="{{ day.isoformat() }}" onchange="this.form.submit()" style="width:auto"></form>
+    <a class="btn secondary small" href="{{ url_for('attendance', day=next_day.isoformat()) }}">اليوم التالي ←</a>
+    {% if user.is_admin %}<a class="btn small" href="{{ url_for('attendance_report') }}">التقرير الشهري</a>{% endif %}
+  </div>
+</div>
+
+<div class="card table-wrap">
+  {% if rows %}
+  <table>
+    <tr><th>الموظف</th><th>الحالة</th><th>الحضور</th><th>الانصراف</th><th class="num">الساعات</th>{% if user.is_admin %}<th>تعديل يدوي</th>{% endif %}</tr>
+    {% for e, r in rows %}
+    <tr>
+      <td>{{ e.name }}<div class="muted">{{ e.job_title }}</div></td>
+      <td>
+        {% if not r %}<span class="badge red">غايب</span>
+        {% elif not r.check_out %}<span class="badge green">حاضر</span>
+        {% else %}<span class="badge gray">انصرف</span>{% endif %}
+        {% if r and r.source == 'manual' %}<div class="muted">يدوي</div>{% endif %}
+      </td>
+      <td>{{ r.check_in|hm if r else '—' }}</td>
+      <td>{{ r.check_out|hm if r else '—' }}</td>
+      <td class="num">{{ r.hours if r and r.check_out else '—' }}</td>
+      {% if user.is_admin %}
+      <td>
+        <form method="post" action="{{ url_for('attendance_manual') }}" class="filters" style="gap:6px">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="employee_id" value="{{ e.id }}">
+          <input type="hidden" name="day" value="{{ day.isoformat() }}">
+          <input type="time" name="check_in" value="{{ r.check_in.strftime('%H:%M') if r and r.check_in else '' }}" style="width:auto" title="الحضور">
+          <input type="time" name="check_out" value="{{ r.check_out.strftime('%H:%M') if r and r.check_out else '' }}" style="width:auto" title="الانصراف">
+          <button class="btn secondary small">حفظ</button>
+        </form>
+      </td>
+      {% endif %}
+    </tr>
+    {% endfor %}
+  </table>
+  {% if user.is_admin %}<p class="muted">للتعديل اليدوي: حدد الأوقات واضغط حفظ. إذا مسحت وقت الحضور وحفظت، ينمسح سجل ذاك اليوم.</p>{% endif %}
+  {% else %}
+  <p class="muted">ما أكو موظفين فعّالين.</p>
+  {% endif %}
+</div>
+{% endblock %}

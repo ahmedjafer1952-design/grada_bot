@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}المستخدمين{% endblock %}
+{% block content %}
+<h1>حسابات الدخول</h1>
+<div class="card table-wrap">
+  <table>
+    <tr><th>اسم المستخدم</th><th>الصلاحية</th><th>تغيير كلمة السر</th><th></th></tr>
+    {% for u in users %}
+    <tr>
+      <td>{{ u.username }}</td>
+      <td>{% if u.is_admin %}<span class="badge green">مدير</span>{% else %}<span class="badge gray">استقبال</span>{% endif %}</td>
+      <td>
+        <form method="post" action="{{ url_for('user_password', user_id=u.id) }}" class="filters" style="gap:6px">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <input type="password" name="password" placeholder="كلمة سر جديدة" minlength="6" required style="width:auto">
+          <button class="btn secondary small">تغيير</button>
+        </form>
+      </td>
+      <td>
+        {% if u.id != user.id %}
+        <form class="inline" method="post" action="{{ url_for('user_delete', user_id=u.id) }}" onsubmit="return confirm('حذف المستخدم {{ u.username }}؟')">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <button class="btn danger small">حذف</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+
+<form method="post" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <h2>إضافة مستخدم</h2>
+  <div class="grid">
+    <div class="field"><label>اسم المستخدم</label><input name="username" required dir="ltr"></div>
+    <div class="field"><label>كلمة السر (6 أحرف أو أكثر)</label><input name="password" type="password" minlength="6" required></div>
+    <div class="field"><label>الصلاحية</label>
+      <select name="role">
+        <option value="reception">استقبال (فواتير وحضور فقط)</option>
+        <option value="admin">مدير (كل شي)</option>
+      </select>
+    </div>
+  </div>
+  <button class="btn">إضافة</button>
+</form>
+{% endblock %}

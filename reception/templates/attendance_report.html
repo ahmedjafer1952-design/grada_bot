@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}تقرير الحضور الشهري{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>تقرير الحضور الشهري</h1>
+  <form method="get" class="filters no-print">
+    <input type="month" name="month" value="{{ month }}" onchange="this.form.submit()" style="width:auto">
+    <button type="button" class="btn secondary small" onclick="window.print()">🖨 طباعة</button>
+  </form>
+</div>
+<div class="card table-wrap">
+  <table>
+    <tr><th>الموظف</th><th>الوظيفة</th><th class="num">أيام الحضور</th><th class="num">مجموع الساعات</th><th class="num">أيام بدون انصراف</th><th class="num">الراتب</th></tr>
+    {% for r in rows %}
+    <tr>
+      <td>{{ r.emp.name }}{% if not r.emp.active %} <span class="badge gray">موقوف</span>{% endif %}</td>
+      <td>{{ r.emp.job_title }}</td>
+      <td class="num">{{ r.days }}</td>
+      <td class="num">{{ r.hours }}</td>
+      <td class="num">{% if r.missing_out %}<span class="badge amber">{{ r.missing_out }}</span>{% else %}0{% endif %}</td>
+      <td class="num">{{ r.emp.salary|money }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6" class="muted">ما أكو بيانات لهذا الشهر.</td></tr>
+    {% endfor %}
+  </table>
+</div>
+<p class="muted">"أيام بدون انصراف" = الموظف سجّل حضور ونسى يسجّل انصراف؛ تكدر تصلحها من صفحة الحضور.</p>
+{% endblock %}

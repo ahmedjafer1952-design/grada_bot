@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}الرئيسية{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>الرئيسية</h1>
+  <a class="btn" href="{{ url_for('invoice_new') }}">+ فاتورة جديدة</a>
+</div>
+
+<div class="stats">
+  <div class="stat"><div class="label">فواتير اليوم</div><div class="value">{{ todays_count }}</div></div>
+  <div class="stat"><div class="label">مبيعات اليوم</div><div class="value">{{ todays_total|money }}</div></div>
+  <div class="stat"><div class="label">المقبوض اليوم</div><div class="value">{{ todays_paid|money }}</div></div>
+  <div class="stat"><div class="label">ديون باقية ({{ unpaid_count }} فاتورة)</div><div class="value">{{ unpaid_total|money }}</div></div>
+  <div class="stat"><div class="label">الموظفين الحاضرين اليوم</div><div class="value">{{ present }} / {{ active_count }}</div></div>
+</div>
+
+<div class="card">
+  <h2>آخر الفواتير</h2>
+  {% if recent %}
+  <div class="table-wrap">
+  <table>
+    <tr><th>الرقم</th><th>الزبون</th><th>التاريخ</th><th class="num">المجموع</th><th>الحالة</th></tr>
+    {% for inv in recent %}
+    <tr>
+      <td><a href="{{ url_for('invoice_view', invoice_id=inv.id) }}">{{ inv.number }}</a></td>
+      <td>{{ inv.customer_name }}</td>
+      <td>{{ inv.created_at.strftime('%Y-%m-%d') }} {{ inv.created_at|hm }}</td>
+      <td class="num">{{ inv.total|money }}</td>
+      <td>{% include "_status.html" %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">ما أكو فواتير بعد.</p>
+  {% endif %}
+</div>
+{% endblock %}

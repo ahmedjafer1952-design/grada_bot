@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}{{ 'تعديل فاتورة' if invoice else 'فاتورة جديدة' }}{% endblock %}
+{% block content %}
+<h1>{{ 'تعديل فاتورة رقم ' ~ invoice.number if invoice else 'فاتورة جديدة' }}</h1>
+
+<form method="post" id="invoice-form">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div class="card">
+    <div class="grid">
+      <div class="field"><label>اسم الزبون *</label><input name="customer_name" value="{{ v.get('customer_name', '') }}" required autofocus></div>
+      <div class="field"><label>رقم الهاتف</label><input name="customer_phone" value="{{ v.get('customer_phone', '') }}" dir="ltr"></div>
+    </div>
+  </div>
+
+  <div class="card table-wrap">
+    <h2>المواد</h2>
+    <table class="items">
+      <thead>
+        <tr><th>الوصف</th><th class="col-qty">العدد</th><th class="col-price">السعر (د.ع)</th><th class="col-total num">المجموع</th><th class="col-del"></th></tr>
+      </thead>
+      <tbody id="items-body">
+        {% for desc, qty, price in rows %}
+        <tr>
+          <td><input name="item_desc" value="{{ desc }}"></td>
+          <td><input name="item_qty" type="number" min="1" value="{{ qty }}"></td>
+          <td><input name="item_price" type="number" min="0" value="{{ price }}"></td>
+          <td class="num line-total"></td>
+          <td><button type="button" class="btn secondary small del-row">✕</button></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <div class="actions"><button type="button" class="btn secondary small" id="add-row">+ إضافة مادة</button></div>
+  </div>
+
+  <div class="card">
+    <div class="grid">
+      <div class="field"><label>الخصم (د.ع)</label><input name="discount" id="discount" type="number" min="0" value="{{ v.get('discount', 0) }}"></div>
+      <div class="field"><label>المبلغ المدفوع (د.ع)</label><input name="paid" id="paid" type="number" min="0" value="{{ v.get('paid', 0) }}">
+        <div class="actions"><button type="button" class="btn secondary small" id="pay-all">دفع كامل</button></div>
+      </div>
+    </div>
+    <div class="field"><label>ملاحظات</label><textarea name="notes">{{ v.get('notes', '') }}</textarea></div>
+    <div class="totals">
+      <div><span>المجموع</span><span class="num" id="t-sub">0</span></div>
+      <div><span>الخصم</span><span class="num" id="t-disc">0</span></div>
+      <div class="grand"><span>الصافي</span><span class="num" id="t-total">0</span></div>
+      <div><span>الباقي</span><span class="num" id="t-rem">0</span></div>
+    </div>
+    <div class="actions">
+      <button class="btn">حفظ الفاتورة</button>
+      <a class="btn secondary" href="{{ url_for('invoice_view', invoice_id=invoice.id) if invoice else url_for('invoices') }}">إلغاء</a>
+    </div>
+  </div>
+</form>
+
+<template id="row-tpl">
+  <tr>
+    <td><input name="item_desc"></td>
+    <td><input name="item_qty" type="number" min="1" value="1"></td>
+    <td><input name="item_price" type="number" min="0" value="0"></td>
+    <td class="num line-total"></td>
+    <td><button type="button" class="btn secondary small del-row">✕</button></td>
+  </tr>
+</template>
+
+<script>
+(function () {
+  const body = document.getElementById('items-body');
+  const tpl = document.getElementById('row-tpl');
+  const fmt = n => n.toLocaleString('en-US') + ' د.ع';
+  const num = el => Math.max(parseInt(el.value || '0', 10) || 0, 0);
+
+  function total() {
+    let sub = 0;
+    body.querySelectorAll('tr').forEach(tr => {
+      const line = num(tr.querySelector('[name=item_qty]')) * num(tr.querySelector('[name=item_price]'));
+      tr.querySelector('.line-total').textContent = fmt(line);
+      sub += line;
+    });
+    const disc = num(document.getElementById('discount'));
+    const net = Math.max(sub - disc, 0);
+    const rem = Math.max(net - num(document.getElementById('paid')), 0);
+    document.getElementById('t-sub').textContent = fmt(sub);
+    document.getElementById('t-disc').textContent = fmt(disc);
+    document.getElementById('t-total').textContent = fmt(net);
+    document.getElementById('t-rem').textContent = fmt(rem);
+    return net;
+  }
+
+  function addRow(focus) {
+    body.appendChild(tpl.content.cloneNode(true));
+    if (focus) body.lastElementChild.querySelector('input').focus();
+    total();
+  }
+
+  document.getElementById('add-row').addEventListener('click', () => addRow(true));
+  document.getElementById('pay-all').addEventListener('click', () => {
+    document.getElementById('paid').value = total();
+    total();
+  });
+  body.addEventListener('click', e => {
+    if (e.target.classList.contains('del-row')) {
+      e.target.closest('tr').remove();
+      if (!body.children.length) addRow(false);
+      total();
+    }
+  });
+  document.getElementById('invoice-form').addEventListener('input', total);
+  if (!body.children.length) addRow(false);
+  total();
+})();
+</script>
+{% endblock %}
