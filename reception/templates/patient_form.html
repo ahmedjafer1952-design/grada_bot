@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ 'تعديل ملف' if p else 'ملف مريض جديد' }}{% endblock %}
+{% block content %}
+<h1>{{ 'تعديل ملف: ' ~ p.name ~ ' (' ~ p.file_number ~ ')' if p else 'ملف مريض جديد' }}</h1>
+<form method="post">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div class="card">
+    <h2>المعلومات الشخصية</h2>
+    <div class="grid">
+      <div class="field"><label>الاسم الكامل *</label><input name="name" value="{{ v.get('name', '') }}" required autofocus></div>
+      <div class="field"><label>رقم الهاتف</label><input name="phone" value="{{ v.get('phone', '') }}" dir="ltr"></div>
+      <div class="field"><label>العمر</label><input name="age" type="number" min="1" max="119" value="{{ v.get('age', '') }}"></div>
+      <div class="field"><label>الجنس</label>
+        <select name="gender">
+          <option value="">—</option>
+          {% for gnd in genders %}<option {{ 'selected' if v.get('gender') == gnd }}>{{ gnd }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field"><label>المنطقة</label><input name="area" value="{{ v.get('area', '') }}" list="areas-list"></div>
+      <div class="field"><label>من وين عرف بالمركز</label><input name="ad_source" value="{{ v.get('ad_source', '') }}" list="sources-list" placeholder="اختار أو اكتب"></div>
+    </div>
+    <datalist id="areas-list">{% for a in areas %}<option value="{{ a }}">{% endfor %}</datalist>
+    <datalist id="sources-list">{% for s in ad_sources %}<option value="{{ s }}">{% endfor %}</datalist>
+  </div>
+
+  <div class="card">
+    <h2>المعلومات الطبية</h2>
+    <div class="grid">
+      <div class="field"><label>الطبيب المحيل</label><input name="referring_doctor" value="{{ v.get('referring_doctor', '') }}"></div>
+    </div>
+    <div class="field"><label>التشخيص / سبب المراجعة</label><textarea name="diagnosis" placeholder="مثلاً: ديسك قطني L4-L5، ألم أسفل الظهر">{{ v.get('diagnosis', '') }}</textarea></div>
+    <div class="field"><label>التاريخ المرضي (أمراض مزمنة، حساسية، عمليات سابقة)</label><textarea name="medical_history" placeholder="مثلاً: سكري، ضغط، عملية ركبة 2023">{{ v.get('medical_history', '') }}</textarea></div>
+    <div class="field"><label>ملاحظات</label><textarea name="notes">{{ v.get('notes', '') }}</textarea></div>
+    <div class="actions">
+      <button class="btn">حفظ</button>
+      <a class="btn secondary" href="{{ url_for('patient_view', patient_id=p.id) if p else url_for('patients') }}">إلغاء</a>
+    </div>
+  </div>
+</form>
+{% endblock %}

@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}المواعيد{% endblock %}
+{% block content %}
+{% set days = ['الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت','الأحد'] %}
+<div class="page-head">
+  <h1>المواعيد — {{ days[day.weekday()] }} {{ day }}</h1>
+  <div class="actions" style="margin:0">
+    <a class="btn secondary small" href="{{ url_for('appointments', day=prev_day.isoformat(), therapist=therapist_id or '') }}">→ السابق</a>
+    <form method="get" class="inline">
+      <input type="date" name="day" value="{{ day.isoformat() }}" onchange="this.form.submit()" style="width:auto">
+      {% if therapists %}
+      <select name="therapist" onchange="this.form.submit()" style="width:auto">
+        <option value="">كل المعالجين</option>
+        {% for t in therapists %}<option value="{{ t.id }}" {{ 'selected' if t.id == therapist_id }}>{{ t.name }}</option>{% endfor %}
+      </select>
+      {% endif %}
+    </form>
+    <a class="btn secondary small" href="{{ url_for('appointments', day=next_day.isoformat(), therapist=therapist_id or '') }}">التالي ←</a>
+    {% if day != today %}<a class="btn secondary small" href="{{ url_for('appointments') }}">اليوم</a>{% endif %}
+    <a class="btn" href="{{ url_for('appointment_new', day=day.isoformat()) }}">+ حجز موعد</a>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="stat"><div class="label">محجوز (بالانتظار)</div><div class="value">{{ counts.booked }}</div></div>
+  <div class="stat"><div class="label">حضر</div><div class="value">{{ counts.done }}</div></div>
+  <div class="stat"><div class="label">ما حضر</div><div class="value">{{ counts.no_show }}</div></div>
+  <div class="stat"><div class="label">ملغي</div><div class="value">{{ counts.cancelled }}</div></div>
+</div>
+
+<div class="card table-wrap">
+  {% if appts %}
+  <table>
+    <tr><th>الوقت</th><th>المريض</th><th>المعالج</th><th class="num">رصيد الجلسات</th><th>ملاحظات</th><th>الحالة</th><th></th></tr>
+    {% for a in appts %}{% set p = a.patient %}
+    <tr style="{{ 'opacity:.55' if a.status in ('cancelled', 'no_show') }}">
+      <td style="white-space:nowrap"><b>{{ a.start|hm }}</b><div class="muted">{{ a.duration }} دقيقة</div></td>
+      <td>
+        <a href="{{ url_for('patient_view', patient_id=p.id) }}">{{ p.name }}</a>
+        <div class="muted" dir="ltr" style="text-align:right">{{ p.phone }}</div>
+      </td>
+      <td>{{ a.therapist.name if a.therapist else '—' }}</td>
+      <td class="num">{% include "_balance.html" %}</td>
+      <td>{{ a.notes }}</td>
+      <td>
+        {% set colors = {'booked': 'gray', 'done': 'green', 'no_show': 'red', 'cancelled': 'amber'} %}
+        <span class="badge {{ colors[a.status] }}">{{ a.status_label }}</span>
+      </td>
+      <td style="white-space:nowrap">
+        {% for st, label in [('done', 'حضر ✓'), ('no_show', 'ما حضر'), ('cancelled', 'إلغاء'), ('booked', 'رجّعه محجوز')] if st != a.status and (a.status == 'booked' or st == 'booked') %}
+        <form class="inline" method="post" action="{{ url_for('appointment_status', appt_id=a.id) }}">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="status" value="{{ st }}">
+          <input type="hidden" name="back" value="{{ request.full_path }}">
+          <button class="btn small {{ '' if st == 'done' else 'secondary' }}">{{ label }}</button>
+        </form>
+        {% endfor %}
+        <a class="btn secondary small" href="{{ url_for('appointment_edit', appt_id=a.id) }}">تعديل</a>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p class="muted">«حضر» يسجّل جلسة للمريض وتنخصم من رصيده. «رجّعه محجوز» يلغي الجلسة إذا انضغط حضر بالغلط.</p>
+  {% else %}
+  <p class="muted">ما أكو مواعيد بهذا اليوم.</p>
+  {% endif %}
+</div>
+{% endblock %}

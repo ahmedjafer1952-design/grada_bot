@@ -25,7 +25,7 @@
     <div>
       <div><b>فاتورة رقم:</b> {{ inv.number }}</div>
       <div><b>التاريخ:</b> {{ inv.created_at.strftime('%Y-%m-%d') }} {{ inv.created_at|hm }}</div>
-      <div><b>الزبون:</b> {{ inv.customer_name }}</div>
+      <div><b>المريض:</b> {% if inv.patient %}<a href="{{ url_for('patient_view', patient_id=inv.patient_id) }}">{{ inv.customer_name }}</a> <span class="muted">(ملف {{ inv.patient.file_number }})</span>{% else %}{{ inv.customer_name }}{% endif %}</div>
       {% if inv.customer_phone %}<div><b>الهاتف:</b> <span dir="ltr">{{ inv.customer_phone }}</span></div>{% endif %}
       {% if inv.customer_area %}<div><b>المنطقة:</b> {{ inv.customer_area }}</div>{% endif %}
     </div>
@@ -37,7 +37,7 @@
     {% for it in inv.items %}
     <tr>
       <td>{{ loop.index }}</td>
-      <td>{{ it.description }}</td>
+      <td>{{ it.description }}{% if it.sessions %} <span class="muted">({{ it.sessions }} جلسة)</span>{% endif %}</td>
       <td class="num">{{ it.quantity }}</td>
       <td class="num">{{ it.unit_price|money }}</td>
       <td class="num">{{ it.line_total|money }}</td>
@@ -55,9 +55,10 @@
   </div>
 
   {% if inv.notes %}<p><b>ملاحظات:</b> {{ inv.notes }}</p>{% endif %}
-  <p class="muted" style="text-align:center;margin-top:24px">شكراً لتعاملكم معنا</p>
+  <p class="muted" style="text-align:center;margin-top:24px">نتمنى لكم دوام الصحة والعافية</p>
 </div>
 
+{% if inv.patient %}<p class="muted no-print">رصيد جلسات المريض الحالي: {% with p = inv.patient %}{% include "_balance.html" %}{% endwith %}</p>{% endif %}
 {% if inv.remaining > 0 %}
 <form class="card no-print filters" method="post" action="{{ url_for('invoice_pay', invoice_id=inv.id) }}" style="margin-top:18px">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">

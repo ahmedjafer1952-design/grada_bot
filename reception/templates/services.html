@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}الخدمات والأسعار{% endblock %}
+{% block content %}
+<h1>الخدمات والأسعار</h1>
+<p class="muted">هاي الخدمات تطلع كاختيارات بالفاتورة وسعرها ينكتب تلقائياً.
+  <b>عدد الجلسات</b> = كم جلسة تنضاف لرصيد المريض لما يدفع عليها (0 للكشفية أو الأشياء اللي مو جلسات، 1 للجلسة الوحدة، 10 لباقة 10 جلسات).</p>
+
+<div class="card table-wrap">
+  <table>
+    <tr><th>الخدمة</th><th>السعر (د.ع)</th><th>عدد الجلسات</th><th></th><th></th></tr>
+    {% for s in services %}
+    <tr style="{{ 'opacity:.55' if not s.active }}">
+      <td colspan="4">
+        <form method="post" class="filters" style="gap:6px;flex-wrap:nowrap">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="service_id" value="{{ s.id }}">
+          <input name="name" value="{{ s.name }}" required style="flex:2">
+          <input name="price" type="number" min="0" value="{{ s.price }}" style="flex:1">
+          <input name="sessions" type="number" min="0" value="{{ s.sessions }}" style="width:90px">
+          <button class="btn secondary small">حفظ</button>
+        </form>
+      </td>
+      <td>
+        <form class="inline" method="post" action="{{ url_for('service_toggle', service_id=s.id) }}">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <button class="btn secondary small">{{ 'إخفاء' if s.active else 'إظهار' }}</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+
+<form method="post" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <h2>إضافة خدمة</h2>
+  <div class="grid">
+    <div class="field"><label>اسم الخدمة</label><input name="name" required placeholder="مثلاً: باقة 5 جلسات"></div>
+    <div class="field"><label>السعر (د.ع)</label><input name="price" type="number" min="0" required></div>
+    <div class="field"><label>عدد الجلسات</label><input name="sessions" type="number" min="0" value="1"></div>
+  </div>
+  <button class="btn">إضافة</button>
+</form>
+{% endblock %}

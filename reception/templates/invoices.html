@@ -30,11 +30,11 @@
 <div class="card table-wrap">
   {% if invoices %}
   <table>
-    <tr><th>الرقم</th><th>الزبون</th><th>الهاتف</th><th>المنطقة</th><th>الإعلان</th><th>التاريخ</th><th class="num">المجموع</th><th class="num">الباقي</th><th>الحالة</th></tr>
+    <tr><th>الرقم</th><th>المريض</th><th>الهاتف</th><th>المنطقة</th><th>الإعلان</th><th>التاريخ</th><th class="num">المجموع</th><th class="num">الباقي</th><th>الحالة</th></tr>
     {% for inv in invoices %}
     <tr>
       <td><a href="{{ url_for('invoice_view', invoice_id=inv.id) }}">{{ inv.number }}</a></td>
-      <td>{{ inv.customer_name }}</td>
+      <td>{% if inv.patient_id %}<a href="{{ url_for('patient_view', patient_id=inv.patient_id) }}">{{ inv.customer_name }}</a>{% else %}{{ inv.customer_name }}{% endif %}</td>
       <td dir="ltr" style="text-align:right">{{ inv.customer_phone }}</td>
       <td>{{ inv.customer_area or '—' }}</td>
       <td>{{ inv.ad_source or '—' }}</td>

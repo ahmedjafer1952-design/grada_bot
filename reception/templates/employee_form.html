@@ -21,6 +21,11 @@
     </div>
     <div class="field"><label>رقم الموظف بجهاز البصمة (للمستقبل)</label><input name="device_user_id" value="{{ val('device_user_id') }}" dir="ltr"></div>
   </div>
+  <label style="display:flex;gap:8px;align-items:center;color:var(--text);margin-bottom:12px">
+    <input type="checkbox" name="is_therapist" value="1" style="width:auto"
+      {{ 'checked' if (form.get('is_therapist') if form.get('name') is not none else (emp and emp.is_therapist)) }}>
+    معالج (يطلع اسمه بالمواعيد والجلسات)
+  </label>
   <div class="field"><label>ملاحظات</label><textarea name="notes">{{ val('notes') }}</textarea></div>
   <div class="actions">
     <button class="btn">حفظ</button>

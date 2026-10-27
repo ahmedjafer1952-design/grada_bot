@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{{ 'تعديل موعد' if appt else 'حجز موعد' }}{% endblock %}
+{% block content %}
+<h1>{{ 'تعديل موعد' if appt else 'حجز موعد' }}</h1>
+<form method="post" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div class="grid">
+    <div class="field" style="grid-column: 1 / -1">
+      <label>المريض * <a href="{{ url_for('patient_new') }}" target="_blank" style="margin-inline-start:8px">+ ملف جديد</a></label>
+      <input name="patient" value="{{ v.get('patient', '') }}" list="patients-list" placeholder="اكتب الاسم أو الهاتف أو رقم الملف واختار من القائمة" required {{ '' if v.get('patient') else 'autofocus' }}>
+      <datalist id="patients-list">{% for label in patients %}<option value="{{ label }}">{% endfor %}</datalist>
+    </div>
+    <div class="field"><label>التاريخ *</label><input type="date" name="day" value="{{ v.get('day', '') }}" required></div>
+    <div class="field"><label>الوقت *</label><input type="time" name="time" value="{{ v.get('time', '') }}" required {{ 'autofocus' if v.get('patient') }}></div>
+    <div class="field"><label>المدة (دقيقة)</label><input type="number" name="duration" min="5" max="480" step="5" value="{{ v.get('duration', 45) }}"></div>
+    <div class="field"><label>المعالج</label>
+      <select name="therapist_id">
+        <option value="">—</option>
+        {% for t in therapists %}<option value="{{ t.id }}" {{ 'selected' if v.get('therapist_id')|string == t.id|string }}>{{ t.name }}</option>{% endfor %}
+      </select>
+      {% if not therapists %}<div class="muted">حتى يطلعون المعالجين هنا، أشّر «معالج» بملف الموظف.</div>{% endif %}
+    </div>
+  </div>
+  {% if not appt %}
+  <div class="grid">
+    <div class="field"><label>عدد المواعيد (للباقات)</label><input type="number" name="repeat" min="1" max="30" value="{{ v.get('repeat', 1) }}"></div>
+    <div class="field"><label>كل كم يوم</label><input type="number" name="every" min="1" max="30" value="{{ v.get('every', 2) }}"></div>
+  </div>
+  <p class="muted" style="margin-top:-4px">مثلاً: 10 مواعيد كل يومين = يحجز 10 جلسات بنفس الوقت، يوم إي ويوم لا.</p>
+  {% endif %}
+  <div class="field"><label>ملاحظات</label><input name="notes" value="{{ v.get('notes', '') }}"></div>
+  <div class="actions">
+    <button class="btn">{{ 'حفظ' if appt else 'حجز' }}</button>
+    <a class="btn secondary" href="{{ url_for('appointments', day=v.get('day') or '') }}">إلغاء</a>
+  </div>
+</form>
+{% endblock %}

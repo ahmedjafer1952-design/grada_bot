@@ -14,19 +14,21 @@
 <div class="stats">
   <div class="stat"><div class="label">دخل الشهر (المقبوض)</div><div class="value">{{ month_totals.collected|money }}</div></div>
   <div class="stat"><div class="label">مبيعات الشهر</div><div class="value">{{ month_totals.sales|money }}</div></div>
-  <div class="stat"><div class="label">زبائن الشهر</div><div class="value">{{ month_totals.customers }}</div></div>
-  <div class="stat"><div class="label">معدل الزبائن باليوم</div><div class="value">{{ avg_customers }}</div></div>
+  <div class="stat"><div class="label">مراجعين الشهر</div><div class="value">{{ month_totals.customers }}</div></div>
+  <div class="stat"><div class="label">جلسات الشهر</div><div class="value">{{ month_totals.sessions }}</div></div>
+  <div class="stat"><div class="label">معدل المراجعين باليوم</div><div class="value">{{ avg_customers }}</div></div>
   <div class="stat"><div class="label">معدل الدخل اليومي</div><div class="value">{{ avg_collected|money }}</div></div>
 </div>
 
 <div class="card table-wrap">
   <h2>الدخل اليومي</h2>
   <table>
-    <tr><th>اليوم</th><th class="num">عدد الزبائن</th><th class="num">المبيعات</th><th class="num">الدخل (المقبوض)</th><th style="width:30%"></th></tr>
+    <tr><th>اليوم</th><th class="num">المراجعين</th><th class="num">الجلسات</th><th class="num">المبيعات</th><th class="num">الدخل (المقبوض)</th><th style="width:30%"></th></tr>
     {% for r in daily_rows %}
     <tr>
       <td>{{ days[r.day.weekday()] }} {{ r.day.strftime('%d/%m') }}</td>
       <td class="num">{{ r.customers }}</td>
+      <td class="num">{{ r.sessions }}</td>
       <td class="num">{{ r.sales|money }}</td>
       <td class="num"><b>{{ r.collected|money }}</b></td>
       <td>
@@ -36,7 +38,7 @@
       </td>
     </tr>
     {% else %}
-    <tr><td colspan="5" class="muted">ما أكو بيانات لهذا الشهر.</td></tr>
+    <tr><td colspan="6" class="muted">ما أكو بيانات لهذا الشهر.</td></tr>
     {% endfor %}
   </table>
 </div>
@@ -44,11 +46,12 @@
 <div class="card table-wrap">
   <h2>الدخل الشهري — سنة {{ year }}</h2>
   <table>
-    <tr><th>الشهر</th><th class="num">عدد الزبائن</th><th class="num">المبيعات</th><th class="num">الدخل (المقبوض)</th></tr>
+    <tr><th>الشهر</th><th class="num">المراجعين</th><th class="num">الجلسات</th><th class="num">المبيعات</th><th class="num">الدخل (المقبوض)</th></tr>
     {% for r in monthly_rows %}
     <tr>
       <td><a href="{{ url_for('income_report', month='%d-%02d'|format(year, r.month)) }}">{{ months[r.month - 1] }}</a></td>
       <td class="num">{{ r.customers }}</td>
+      <td class="num">{{ r.sessions }}</td>
       <td class="num">{{ r.sales|money }}</td>
       <td class="num"><b>{{ r.collected|money }}</b></td>
     </tr>
@@ -56,6 +59,7 @@
     <tr>
       <th>مجموع السنة</th>
       <th class="num">{{ year_totals.customers }}</th>
+      <th class="num">{{ year_totals.sessions }}</th>
       <th class="num">{{ year_totals.sales|money }}</th>
       <th class="num">{{ year_totals.collected|money }}</th>
     </tr>
@@ -64,6 +68,7 @@
 <p class="muted">
   <b>المبيعات</b> = قيمة الفواتير اللي انعملت بذاك اليوم.
   <b>الدخل</b> = الفلوس اللي استلمتها فعلاً بذاك اليوم (يشمل أقساط وديون فواتير قديمة).
-  <b>عدد الزبائن</b> = عدد الفواتير.
+  <b>المراجعين</b> = كل مريض جه للمركز (أخذ جلسة أو انعملتله فاتورة)، ينحسب مرة وحدة باليوم.
+  <b>الجلسات</b> = جلسات العلاج اللي انعملت.
 </p>
 {% endblock %}

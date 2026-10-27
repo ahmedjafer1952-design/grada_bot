@@ -1,7 +1,8 @@
 """
-نظام الرسبشن (ويب محلي): فواتير + إدارة موظفين + حضور وانصراف بالرمز السري.
+نظام الرسبشن لمركز العلاج الطبيعي (ويب محلي):
+ملفات المرضى، المواعيد، الجلسات والباقات، الفواتير والدخل، الموظفين والحضور.
 
-التشغيل:  python -m reception.app   (من مجلد grada_bot)
+التشغيل:  python -m reception   (من مجلد grada_bot)
 ثم افتح المتصفح على  http://localhost:5000
 """
 import calendar
@@ -26,7 +27,19 @@ from flask import (
 from sqlalchemy import create_engine, func, inspect, or_, select, text
 from sqlalchemy.orm import scoped_session, selectinload, sessionmaker
 
-from .models import Attendance, Base, Employee, Invoice, InvoiceItem, Payment, User
+from .models import (
+    Attendance,
+    Appointment,
+    Base,
+    Employee,
+    Invoice,
+    InvoiceItem,
+    Patient,
+    Payment,
+    Service,
+    User,
+    Visit,
+)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
@@ -35,14 +48,14 @@ DATA_DIR = BASE_DIR / "data"
 DATA_DIR.mkdir(exist_ok=True)
 
 DATABASE_URL = os.getenv("RECEPTION_DATABASE_URL", f"sqlite:///{DATA_DIR / 'reception.db'}")
-STORE_NAME = os.getenv("RECEPTION_STORE_NAME", "GRADA STORE")
+STORE_NAME = os.getenv("RECEPTION_STORE_NAME", "مركز العلاج الطبيعي")
 STORE_PHONE = os.getenv("RECEPTION_STORE_PHONE", "")
 STORE_ADDRESS = os.getenv("RECEPTION_STORE_ADDRESS", "")
 
 # اقتراحات تطلع بخانة "من وين عرف بينا"، وتنضاف لها تلقائياً أي قيمة جديدة تنكتب بفاتورة
 DEFAULT_AD_SOURCES = [
     "فيسبوك", "انستغرام", "تيك توك", "سناب شات", "واتساب", "تليكرام",
-    "صديق / معرفة", "زبون سابق", "مرّ من يم المحل",
+    "طبيب محيل", "صديق / معرفة", "مريض سابق", "مرّ من يم المركز",
 ]
 
 
@@ -72,10 +85,13 @@ app.permanent_session_lifetime = timedelta(hours=12)
 def init_db() -> None:
     """ينشئ الجداول، وأول مرة ينشئ حساب المدير."""
     had_payments = inspect(engine).has_table("payments")
+    had_services = inspect(engine).has_table("services")
     Base.metadata.create_all(engine)
     _add_missing_columns()
     if not had_payments:
         _backfill_payments()
+    if not had_services:
+        _seed_services()
     if db.scalar(select(func.count(User.id))) == 0:
         password = os.getenv("RECEPTION_ADMIN_PASSWORD", "").strip() or "admin"
         admin = User(username="admin", role="admin")
@@ -86,13 +102,40 @@ def init_db() -> None:
     db.remove()
 
 
+# الأعمدة اللي انضافت بعد أول نسخة: create_all ما يضيفها لجدول موجود، فنضيفها يدوياً
+_NEW_COLUMNS = {
+    "invoices": {
+        "customer_area": "VARCHAR(80) NOT NULL DEFAULT ''",
+        "ad_source": "VARCHAR(80) NOT NULL DEFAULT ''",
+        "patient_id": "INTEGER REFERENCES patients(id)",
+    },
+    "invoice_items": {
+        "service_id": "INTEGER REFERENCES services(id)",
+        "sessions": "INTEGER NOT NULL DEFAULT 0",
+    },
+    "employees": {"is_therapist": "BOOLEAN NOT NULL DEFAULT 0"},
+}
+
+
 def _add_missing_columns() -> None:
-    """create_all ما يضيف أعمدة جديدة لجدول موجود، فنضيفها هنا حتى قاعدة البيانات القديمة تشتغل."""
-    existing = {c["name"] for c in inspect(engine).get_columns("invoices")}
+    insp = inspect(engine)
     with engine.begin() as conn:
-        for col in ("customer_area", "ad_source"):
-            if col not in existing:
-                conn.execute(text(f"ALTER TABLE invoices ADD COLUMN {col} VARCHAR(80) NOT NULL DEFAULT ''"))
+        for table, columns in _NEW_COLUMNS.items():
+            existing = {c["name"] for c in insp.get_columns(table)}
+            for col, ddl in columns.items():
+                if col not in existing:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}"))
+
+
+def _seed_services() -> None:
+    """خدمات أولية حتى يبدي النظام جاهز. الأسعار أمثلة، المدير يغيّرها من صفحة الخدمات."""
+    for name, price, sessions in [
+        ("كشفية وتقييم", 15000, 0),
+        ("جلسة علاج طبيعي", 25000, 1),
+        ("باقة 10 جلسات", 225000, 10),
+    ]:
+        db.add(Service(name=name, price=price, sessions=sessions))
+    db.commit()
 
 
 def _backfill_payments() -> None:
@@ -219,7 +262,12 @@ def dashboard():
         select(func.count(Attendance.id)).where(Attendance.day == today, Attendance.check_in.is_not(None))
     )
     active_count = db.scalar(select(func.count(Employee.id)).where(Employee.active.is_(True)))
-    recent = db.scalars(select(Invoice).order_by(Invoice.id.desc()).limit(8)).all()
+    appts = db.scalars(
+        select(Appointment)
+        .where(Appointment.start >= start, Appointment.start < start + timedelta(days=1), Appointment.status != "cancelled")
+        .order_by(Appointment.start)
+    ).all()
+    visits_today = db.scalars(select(Visit).where(Visit.at >= start, Visit.at < start + timedelta(days=1))).all()
     all_invoices = db.scalars(select(Invoice).options(selectinload(Invoice.items))).all()
     unpaid = [i for i in all_invoices if i.remaining > 0]
     return render_template(
@@ -232,7 +280,10 @@ def dashboard():
         ),
         present=present,
         active_count=active_count,
-        recent=recent,
+        appts=appts,
+        appts_waiting=sum(1 for a in appts if a.status == "booked"),
+        sessions_today=len(visits_today),
+        patients_today=len(_patients_seen(visits_today, todays)),
         unpaid_total=sum(i.remaining for i in unpaid),
         unpaid_count=len(unpaid),
     )
@@ -241,6 +292,8 @@ def dashboard():
 # ---------------------------------------------------------------- الفواتير
 
 def _items_from_form() -> list[InvoiceItem]:
+    """بنود الفاتورة. إذا الوصف يطابق خدمة من القائمة، نربطه بيها ونحسب كم جلسة تنضاف لرصيد المريض."""
+    services = {s.name: s for s in db.scalars(select(Service))}
     items = []
     for desc, qty, price in zip(
         request.form.getlist("item_desc"),
@@ -249,8 +302,52 @@ def _items_from_form() -> list[InvoiceItem]:
     ):
         desc = desc.strip()
         if desc:
-            items.append(InvoiceItem(description=desc, quantity=max(_int(qty, 1), 1), unit_price=max(_int(price), 0)))
+            quantity = max(_int(qty, 1), 1)
+            service = services.get(desc)
+            items.append(InvoiceItem(
+                description=desc,
+                quantity=quantity,
+                unit_price=max(_int(price), 0),
+                service_id=service.id if service else None,
+                sessions=quantity * service.sessions if service else 0,
+            ))
     return items
+
+
+def _patient_from_form(field: str = "patient") -> Patient | None:
+    """حقل اختيار المريض يبدي برقم الملف (مثل: 00012 - علي - 0770...)."""
+    raw = request.form.get(field, "").strip()
+    digits = raw.split(" ", 1)[0]
+    return db.get(Patient, int(digits)) if digits.isdigit() else None
+
+
+def _patients_seen(visits, invoices) -> set:
+    """المراجعين بيوم معيّن: كل مريض أخذ جلسة أو انعملتله فاتورة (بدون تكرار)."""
+    seen = {("p", v.patient_id) for v in visits}
+    seen |= {("p", i.patient_id) if i.patient_id else ("i", i.id) for i in invoices}
+    return seen
+
+
+def _fill_invoice(inv: Invoice) -> str | None:
+    """يملي بيانات الفاتورة من الفورم. إذا اختار مريض، بياناته تنأخذ من ملفه."""
+    items = _items_from_form()
+    patient = _patient_from_form()
+    name = patient.name if patient else request.form.get("customer_name", "").strip()
+    if not name or not items:
+        return "لازم تختار المريض (أو تكتب اسمه) وتضيف خدمة وحدة على الأقل."
+    inv.patient_id = patient.id if patient else None
+    inv.customer_name = name
+    if patient:
+        inv.customer_phone, inv.customer_area, inv.ad_source = patient.phone, patient.area, patient.ad_source
+    else:
+        inv.customer_phone = request.form.get("customer_phone", "").strip()
+        inv.customer_area = request.form.get("customer_area", "").strip()
+        inv.ad_source = request.form.get("ad_source", "").strip()
+    inv.discount = max(_int(request.form.get("discount")), 0)
+    inv.notes = request.form.get("notes", "").strip()
+    inv.items = items
+    _set_paid(inv, max(_int(request.form.get("paid")), 0))
+    return None
 
 
 def _invoice_form(invoice: Invoice | None):
@@ -261,6 +358,7 @@ def _invoice_form(invoice: Invoice | None):
         rows = list(zip(f.getlist("item_desc"), f.getlist("item_qty"), f.getlist("item_price")))
     elif invoice:
         v = {
+            "patient": invoice.patient.label if invoice.patient else "",
             "customer_name": invoice.customer_name,
             "customer_phone": invoice.customer_phone,
             "customer_area": invoice.customer_area,
@@ -271,10 +369,22 @@ def _invoice_form(invoice: Invoice | None):
         }
         rows = [(i.description, i.quantity, i.unit_price) for i in invoice.items]
     else:
-        v, rows = {}, []
+        patient = db.get(Patient, _int(request.args.get("patient_id"))) if request.args.get("patient_id") else None
+        v, rows = {"patient": patient.label if patient else ""}, []
+    services = db.scalars(select(Service).where(Service.active.is_(True)).order_by(Service.name)).all()
     return render_template(
-        "invoice_form.html", invoice=invoice, v=v, rows=rows, **_suggestions()
+        "invoice_form.html",
+        invoice=invoice,
+        v=v,
+        rows=rows,
+        services=services,
+        patients=_patient_options(),
+        **_suggestions(),
     )
+
+
+def _patient_options() -> list[str]:
+    return [p.label for p in db.scalars(select(Patient).order_by(Patient.id.desc()))]
 
 
 def _distinct(column) -> list[str]:
@@ -283,8 +393,10 @@ def _distinct(column) -> list[str]:
 
 def _suggestions() -> dict:
     """القيم السابقة للمناطق ومصادر الإعلان، حتى تنكتب بنفس الشكل كل مرة."""
-    sources = DEFAULT_AD_SOURCES + [s for s in _distinct(Invoice.ad_source) if s not in DEFAULT_AD_SOURCES]
-    return {"areas": _distinct(Invoice.customer_area), "ad_sources": sources}
+    used = set(_distinct(Invoice.ad_source)) | set(_distinct(Patient.ad_source))
+    sources = DEFAULT_AD_SOURCES + sorted(used - set(DEFAULT_AD_SOURCES))
+    areas = sorted(set(_distinct(Invoice.customer_area)) | set(_distinct(Patient.area)))
+    return {"areas": areas, "ad_sources": sources}
 
 
 @app.route("/invoices")
@@ -327,23 +439,11 @@ def invoices():
 @login_required
 def invoice_new():
     if request.method == "POST":
-        items = _items_from_form()
-        name = request.form.get("customer_name", "").strip()
-        if not name or not items:
-            flash("لازم تكتب اسم الزبون ومادة وحدة على الأقل.", "error")
+        inv = Invoice(paid=0, created_by=g.user.username)
+        error = _fill_invoice(inv)
+        if error:
+            flash(error, "error")
             return _invoice_form(None)
-        inv = Invoice(
-            customer_name=name,
-            customer_phone=request.form.get("customer_phone", "").strip(),
-            customer_area=request.form.get("customer_area", "").strip(),
-            ad_source=request.form.get("ad_source", "").strip(),
-            discount=max(_int(request.form.get("discount")), 0),
-            paid=0,
-            notes=request.form.get("notes", "").strip(),
-            created_by=g.user.username,
-            items=items,
-        )
-        _set_paid(inv, max(_int(request.form.get("paid")), 0))
         db.add(inv)
         db.flush()
         inv.number = f"{inv.id:06d}"
@@ -367,19 +467,11 @@ def invoice_view(invoice_id: int):
 def invoice_edit(invoice_id: int):
     inv = db.get(Invoice, invoice_id) or abort(404)
     if request.method == "POST":
-        items = _items_from_form()
-        name = request.form.get("customer_name", "").strip()
-        if not name or not items:
-            flash("لازم تكتب اسم الزبون ومادة وحدة على الأقل.", "error")
+        error = _fill_invoice(inv)
+        if error:
+            db.rollback()
+            flash(error, "error")
             return _invoice_form(inv)
-        inv.customer_name = name
-        inv.customer_phone = request.form.get("customer_phone", "").strip()
-        inv.customer_area = request.form.get("customer_area", "").strip()
-        inv.ad_source = request.form.get("ad_source", "").strip()
-        inv.discount = max(_int(request.form.get("discount")), 0)
-        _set_paid(inv, max(_int(request.form.get("paid")), 0))
-        inv.notes = request.form.get("notes", "").strip()
-        inv.items = items
         db.commit()
         flash("تم تعديل الفاتورة.", "success")
         return redirect(url_for("invoice_view", invoice_id=inv.id))
@@ -435,28 +527,42 @@ def income_report():
     payments_year = db.scalars(
         select(Payment).where(Payment.paid_at >= year_start, Payment.paid_at < year_end)
     ).all()
+    visits_year = db.scalars(select(Visit).where(Visit.at >= year_start, Visit.at < year_end)).all()
 
     def empty():
-        return {"customers": 0, "sales": 0, "collected": 0}
+        return {"customers": 0, "sessions": 0, "sales": 0, "collected": 0}
 
     daily = {d: empty() for d in range(1, days_in_month + 1)}
     monthly = {m: empty() for m in range(1, 13)}
     for inv in invoices_year:
-        monthly[inv.created_at.month]["customers"] += 1
         monthly[inv.created_at.month]["sales"] += inv.total
         if inv.created_at.month == first.month:
-            daily[inv.created_at.day]["customers"] += 1
             daily[inv.created_at.day]["sales"] += inv.total
     for p in payments_year:
         monthly[p.paid_at.month]["collected"] += p.amount
         if p.paid_at.month == first.month:
             daily[p.paid_at.day]["collected"] += p.amount
+    for v in visits_year:
+        monthly[v.at.month]["sessions"] += 1
+        if v.at.month == first.month:
+            daily[v.at.day]["sessions"] += 1
+    # المراجعين: نحسب كل مريض مرة وحدة باليوم (وبالشهر نجمع مراجعين الأيام)
+    seen_by_day: dict[date, set] = {}
+    for v in visits_year:
+        seen_by_day.setdefault(v.at.date(), set()).add(("p", v.patient_id))
+    for inv in invoices_year:
+        key = ("p", inv.patient_id) if inv.patient_id else ("i", inv.id)
+        seen_by_day.setdefault(inv.created_at.date(), set()).add(key)
+    for d, seen in seen_by_day.items():
+        monthly[d.month]["customers"] += len(seen)
+        if d.month == first.month:
+            daily[d.day]["customers"] += len(seen)
 
     today = date.today()
     daily_rows = [
         {"day": date(first.year, first.month, d), **v}
         for d, v in daily.items()
-        if date(first.year, first.month, d) <= today or v["customers"] or v["collected"]
+        if date(first.year, first.month, d) <= today or v["customers"] or v["collected"] or v["sessions"]
     ]
     month_totals = monthly[first.month]
     active_days = sum(1 for r in daily_rows if r["customers"])
@@ -467,7 +573,7 @@ def income_report():
         daily_rows=list(reversed(daily_rows)),
         monthly_rows=[{"month": m, **v} for m, v in monthly.items()],
         month_totals=month_totals,
-        year_totals={k: sum(v[k] for v in monthly.values()) for k in ("customers", "sales", "collected")},
+        year_totals={k: sum(v[k] for v in monthly.values()) for k in ("customers", "sessions", "sales", "collected")},
         avg_customers=round(month_totals["customers"] / active_days, 1) if active_days else 0,
         avg_collected=round(month_totals["collected"] / len(daily_rows)) if daily_rows else 0,
         max_collected=max((r["collected"] for r in daily_rows), default=0),
@@ -477,7 +583,7 @@ def income_report():
 @app.route("/reports/customers")
 @admin_required
 def customers_report():
-    """المبيعات حسب منطقة الزبون وحسب الإعلان اللي جابه."""
+    """عدد المرضى والمبيعات حسب المنطقة وحسب الإعلان اللي جابهم."""
     date_from = _date(request.args.get("from"), date.today().replace(day=1))
     date_to = _date(request.args.get("to"), date.today())
     rows = db.scalars(
@@ -493,19 +599,22 @@ def customers_report():
         groups: dict[str, dict] = {}
         for inv in rows:
             name = getattr(inv, key) or "غير محدد"
-            gr = groups.setdefault(name, {"name": name, "value": getattr(inv, key), "count": 0, "total": 0})
-            gr["count"] += 1
+            gr = groups.setdefault(name, {"name": name, "value": getattr(inv, key), "people": set(), "total": 0})
+            gr["people"].add(("p", inv.patient_id) if inv.patient_id else ("i", inv.id))
             gr["total"] += inv.total
+        for gr in groups.values():
+            gr["count"] = len(gr.pop("people"))
+        people = sum(gr["count"] for gr in groups.values())
         result = sorted(groups.values(), key=lambda x: (x["count"], x["total"]), reverse=True)
         for gr in result:
-            gr["share"] = round(gr["count"] * 100 / len(rows)) if rows else 0
+            gr["share"] = round(gr["count"] * 100 / people) if people else 0
         return result
 
     return render_template(
         "customers_report.html",
         by_area=group("customer_area"),
         by_source=group("ad_source"),
-        count=len(rows),
+        count=len({("p", i.patient_id) if i.patient_id else ("i", i.id) for i in rows}),
         total=sum(i.total for i in rows),
         date_from=date_from.isoformat(),
         date_to=date_to.isoformat(),
@@ -541,6 +650,7 @@ def _save_employee(emp: Employee) -> str | None:
     emp.salary = max(_int(request.form.get("salary")), 0)
     emp.hire_date = _date(request.form.get("hire_date"))
     emp.device_user_id = request.form.get("device_user_id", "").strip()
+    emp.is_therapist = bool(request.form.get("is_therapist"))
     emp.notes = request.form.get("notes", "").strip()
     return None
 
@@ -760,15 +870,6 @@ def user_delete(user_id: int):
     return redirect(url_for("users"))
 
 
+from . import clinic  # noqa: E402,F401  (صفحات المرضى والمواعيد والخدمات)
+
 init_db()
-
-if __name__ == "__main__":
-    host = os.getenv("RECEPTION_HOST", "0.0.0.0")
-    port = int(os.getenv("RECEPTION_PORT", "5000"))
-    print(f"🟢 نظام الرسبشن شغّال: افتح المتصفح على http://localhost:{port}")
-    try:
-        from waitress import serve
-
-        serve(app, host=host, port=port)
-    except ImportError:
-        app.run(host=host, port=port, debug=False)

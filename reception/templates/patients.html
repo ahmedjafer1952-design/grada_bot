@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}المرضى{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>المرضى</h1>
+  <a class="btn" href="{{ url_for('patient_new') }}">+ ملف مريض جديد</a>
+</div>
+
+<form class="card filters" method="get">
+  <div class="field" style="flex:1"><label>بحث بالاسم أو الهاتف أو رقم الملف</label><input name="q" value="{{ q }}" autofocus></div>
+  <button class="btn">بحث</button>
+  {% if q %}<a class="btn secondary" href="{{ url_for('patients') }}">مسح</a>{% endif %}
+</form>
+
+<div class="card table-wrap">
+  {% if rows %}
+  <table>
+    <tr><th>رقم الملف</th><th>الاسم</th><th>الهاتف</th><th>العمر</th><th>التشخيص</th><th class="num">الجلسات الباقية</th><th>آخر جلسة</th><th>الموعد الجاي</th></tr>
+    {% for r in rows %}{% set p = r.p %}
+    <tr>
+      <td><a href="{{ url_for('patient_view', patient_id=p.id) }}">{{ p.file_number }}</a></td>
+      <td><a href="{{ url_for('patient_view', patient_id=p.id) }}">{{ p.name }}</a></td>
+      <td dir="ltr" style="text-align:right">{{ p.phone }}</td>
+      <td>{{ p.age or '—' }}</td>
+      <td>{{ p.diagnosis|truncate(40, True, '…') if p.diagnosis else '—' }}</td>
+      <td class="num">{% include "_balance.html" %}</td>
+      <td>{{ r.last.strftime('%Y-%m-%d') if r.last else '—' }}</td>
+      <td>{{ r.next.strftime('%Y-%m-%d') ~ ' ' ~ (r.next|hm) if r.next else '—' }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted">{{ 'ما لكينا مريض بهذا البحث.' if q else 'ما أكو ملفات مرضى بعد.' }}</p>
+  {% endif %}
+</div>
+{% endblock %}

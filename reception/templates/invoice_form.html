@@ -6,26 +6,35 @@
 <form method="post" id="invoice-form">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
   <div class="card">
-    <div class="grid">
-      <div class="field"><label>اسم الزبون *</label><input name="customer_name" value="{{ v.get('customer_name', '') }}" required autofocus></div>
-      <div class="field"><label>رقم الهاتف</label><input name="customer_phone" value="{{ v.get('customer_phone', '') }}" dir="ltr"></div>
-      <div class="field"><label>المنطقة</label><input name="customer_area" value="{{ v.get('customer_area', '') }}" list="areas-list" placeholder="مثلاً: الكرادة"></div>
-      <div class="field"><label>من وين عرف بينا (الإعلان)</label><input name="ad_source" value="{{ v.get('ad_source', '') }}" list="sources-list" placeholder="اختار أو اكتب"></div>
+    <div class="field">
+      <label>المريض * <a href="{{ url_for('patient_new') }}" target="_blank" style="margin-inline-start:8px">+ ملف جديد</a></label>
+      <input name="patient" id="patient" value="{{ v.get('patient', '') }}" list="patients-list" placeholder="اكتب الاسم أو الهاتف أو رقم الملف واختار من القائمة" {{ '' if v.get('patient') else 'autofocus' }}>
+      <datalist id="patients-list">{% for label in patients %}<option value="{{ label }}">{% endfor %}</datalist>
     </div>
+    <details id="walkin" {{ 'open' if v.get('customer_name') and not v.get('patient') }}>
+      <summary class="muted" style="cursor:pointer">مراجع بدون ملف؟ اكتب بياناته هنا</summary>
+      <div class="grid" style="margin-top:10px">
+        <div class="field"><label>الاسم</label><input name="customer_name" value="{{ v.get('customer_name', '') if not v.get('patient') else '' }}"></div>
+        <div class="field"><label>رقم الهاتف</label><input name="customer_phone" value="{{ v.get('customer_phone', '') if not v.get('patient') else '' }}" dir="ltr"></div>
+        <div class="field"><label>المنطقة</label><input name="customer_area" value="{{ v.get('customer_area', '') if not v.get('patient') else '' }}" list="areas-list"></div>
+        <div class="field"><label>من وين عرف بالمركز</label><input name="ad_source" value="{{ v.get('ad_source', '') if not v.get('patient') else '' }}" list="sources-list"></div>
+      </div>
+    </details>
     <datalist id="areas-list">{% for a in areas %}<option value="{{ a }}">{% endfor %}</datalist>
     <datalist id="sources-list">{% for s in ad_sources %}<option value="{{ s }}">{% endfor %}</datalist>
   </div>
 
   <div class="card table-wrap">
-    <h2>المواد</h2>
+    <h2>الخدمات</h2>
+    <datalist id="services-list">{% for s in services %}<option value="{{ s.name }}">{{ s.price|money }}{{ ' · ' ~ s.sessions ~ ' جلسة' if s.sessions }}</option>{% endfor %}</datalist>
     <table class="items">
       <thead>
-        <tr><th>الوصف</th><th class="col-qty">العدد</th><th class="col-price">السعر (د.ع)</th><th class="col-total num">المجموع</th><th class="col-del"></th></tr>
+        <tr><th>الخدمة</th><th class="col-qty">العدد</th><th class="col-price">السعر (د.ع)</th><th class="col-total num">المجموع</th><th class="col-del"></th></tr>
       </thead>
       <tbody id="items-body">
         {% for desc, qty, price in rows %}
         <tr>
-          <td><input name="item_desc" value="{{ desc }}"></td>
+          <td><input name="item_desc" value="{{ desc }}" list="services-list"></td>
           <td><input name="item_qty" type="number" min="1" value="{{ qty }}"></td>
           <td><input name="item_price" type="number" min="0" value="{{ price }}"></td>
           <td class="num line-total"></td>
@@ -34,7 +43,7 @@
         {% endfor %}
       </tbody>
     </table>
-    <div class="actions"><button type="button" class="btn secondary small" id="add-row">+ إضافة مادة</button></div>
+    <div class="actions"><button type="button" class="btn secondary small" id="add-row">+ إضافة خدمة</button></div>
   </div>
 
   <div class="card">
@@ -60,7 +69,7 @@
 
 <template id="row-tpl">
   <tr>
-    <td><input name="item_desc"></td>
+    <td><input name="item_desc" list="services-list" placeholder="اختار خدمة أو اكتب"></td>
     <td><input name="item_qty" type="number" min="1" value="1"></td>
     <td><input name="item_price" type="number" min="0" value="0"></td>
     <td class="num line-total"></td>
@@ -74,6 +83,15 @@
   const tpl = document.getElementById('row-tpl');
   const fmt = n => n.toLocaleString('en-US') + ' د.ع';
   const num = el => Math.max(parseInt(el.value || '0', 10) || 0, 0);
+  const prices = {{ services|map(attribute='name')|list|tojson }}.reduce((m, n, i) => (m[n] = {{ services|map(attribute='price')|list|tojson }}[i], m), {});
+
+  // اختيار خدمة من القائمة يكتب سعرها تلقائياً
+  body.addEventListener('change', e => {
+    if (e.target.name === 'item_desc' && e.target.value in prices) {
+      e.target.closest('tr').querySelector('[name=item_price]').value = prices[e.target.value];
+      total();
+    }
+  });
 
   function total() {
     let sub = 0;

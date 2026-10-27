@@ -13,12 +13,15 @@
   {% set ep = request.endpoint or '' %}
   <nav>
     <a href="{{ url_for('dashboard') }}" class="{{ 'active' if ep == 'dashboard' }}">الرئيسية</a>
+    <a href="{{ url_for('appointments') }}" class="{{ 'active' if ep.startswith('appointment') }}">المواعيد</a>
+    <a href="{{ url_for('patients') }}" class="{{ 'active' if ep.startswith('patient') or ep.startswith('visit') }}">المرضى</a>
     <a href="{{ url_for('invoices') }}" class="{{ 'active' if ep.startswith('invoice') }}">الفواتير</a>
     <a href="{{ url_for('attendance') }}" class="{{ 'active' if ep.startswith('attendance') }}">الحضور</a>
     {% if user.is_admin %}
     <a href="{{ url_for('income_report') }}" class="{{ 'active' if ep == 'income_report' }}">الدخل</a>
-    <a href="{{ url_for('customers_report') }}" class="{{ 'active' if ep == 'customers_report' }}">تقرير الزبائن</a>
+    <a href="{{ url_for('customers_report') }}" class="{{ 'active' if ep == 'customers_report' }}">تقرير المرضى</a>
     <a href="{{ url_for('employees') }}" class="{{ 'active' if ep.startswith('employee') }}">الموظفين</a>
+    <a href="{{ url_for('services') }}" class="{{ 'active' if ep.startswith('service') }}">الخدمات</a>
     <a href="{{ url_for('users') }}" class="{{ 'active' if ep.startswith('user') }}">المستخدمين</a>
     {% endif %}
     <a href="{{ url_for('checkin') }}" target="_blank">شاشة الحضور ↗</a>

@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block title %}تقرير الزبائن{% endblock %}
+{% block title %}تقرير المرضى{% endblock %}
 {% block content %}
 <div class="page-head">
-  <h1>تقرير الزبائن: المناطق والإعلانات</h1>
+  <h1>تقرير المرضى: المناطق والإعلانات</h1>
   <button type="button" class="btn secondary small no-print" onclick="window.print()">🖨 طباعة</button>
 </div>
 
@@ -13,7 +13,7 @@
 </form>
 
 <div class="stats">
-  <div class="stat"><div class="label">عدد الفواتير</div><div class="value">{{ count }}</div></div>
+  <div class="stat"><div class="label">عدد المرضى</div><div class="value">{{ count }}</div></div>
   <div class="stat"><div class="label">مجموع المبيعات</div><div class="value">{{ total|money }}</div></div>
 </div>
 
@@ -22,7 +22,7 @@
   <h2>{{ title }}</h2>
   {% if rows %}
   <table>
-    <tr><th>{{ 'المنطقة' if param == 'area' else 'الإعلان' }}</th><th class="num">عدد الزبائن</th><th>النسبة</th><th class="num">المبيعات</th></tr>
+    <tr><th>{{ 'المنطقة' if param == 'area' else 'الإعلان' }}</th><th class="num">عدد المرضى</th><th>النسبة</th><th class="num">المبيعات</th></tr>
     {% for r in rows %}
     <tr>
       <td>
@@ -43,7 +43,7 @@
     {% endfor %}
   </table>
   {% else %}
-  <p class="muted">ما أكو فواتير بهاي الفترة.</p>
+  <p class="muted">ما أكو مرضى بهاي الفترة.</p>
   {% endif %}
 </div>
 {% endmacro %}

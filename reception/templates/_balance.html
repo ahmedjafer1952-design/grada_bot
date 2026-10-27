@@ -1,0 +1,1 @@
+{% set left = p.sessions_left %}{% if not p.sessions_bought and not p.sessions_used %}<span class="muted">—</span>{% elif left < 0 %}<span class="badge red">{{ left }} (غير مدفوعة)</span>{% elif left == 0 %}<span class="badge amber">0</span>{% else %}<span class="badge green">{{ left }}</span>{% endif %}

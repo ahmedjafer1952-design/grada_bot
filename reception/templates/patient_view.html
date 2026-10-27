@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}{{ p.name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ p.name }} <span class="muted">ملف رقم {{ p.file_number }}</span></h1>
+  <div class="actions" style="margin:0">
+    <a class="btn" href="{{ url_for('appointment_new', patient_id=p.id) }}">+ حجز موعد</a>
+    <a class="btn" href="{{ url_for('invoice_new', patient_id=p.id) }}">+ فاتورة</a>
+    <a class="btn secondary" href="{{ url_for('patient_edit', patient_id=p.id) }}">تعديل الملف</a>
+  </div>
+</div>
+
+{% if p.medical_history %}
+<div class="flash error"><b>⚠ انتبه:</b> {{ p.medical_history }}</div>
+{% endif %}
+
+<div class="stats">
+  <div class="stat"><div class="label">جلسات مدفوعة</div><div class="value">{{ p.sessions_bought }}</div></div>
+  <div class="stat"><div class="label">جلسات مأخوذة</div><div class="value">{{ p.sessions_used }}</div></div>
+  <div class="stat"><div class="label">الجلسات الباقية</div><div class="value">{% include "_balance.html" %}</div></div>
+  <div class="stat"><div class="label">عليه ديون</div><div class="value">{{ p.invoices|sum(attribute='remaining')|money }}</div></div>
+</div>
+
+<div class="grid" style="align-items:start">
+  <div class="card">
+    <h2>المعلومات</h2>
+    <table>
+      <tr><th style="width:40%">الهاتف</th><td dir="ltr" style="text-align:right">{{ p.phone or '—' }}</td></tr>
+      <tr><th>العمر / الجنس</th><td>{{ p.age or '—' }} {{ ('/ ' ~ p.gender) if p.gender }}</td></tr>
+      <tr><th>المنطقة</th><td>{{ p.area or '—' }}</td></tr>
+      <tr><th>عرف بالمركز من</th><td>{{ p.ad_source or '—' }}</td></tr>
+      <tr><th>الطبيب المحيل</th><td>{{ p.referring_doctor or '—' }}</td></tr>
+      <tr><th>التشخيص</th><td style="white-space:pre-line">{{ p.diagnosis or '—' }}</td></tr>
+      {% if p.notes %}<tr><th>ملاحظات</th><td style="white-space:pre-line">{{ p.notes }}</td></tr>{% endif %}
+      <tr><th>تاريخ فتح الملف</th><td>{{ p.created_at.strftime('%Y-%m-%d') }}</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>المواعيد الجاية</h2>
+    {% if upcoming %}
+    <table>
+      {% for a in upcoming %}
+      <tr>
+        <td>{{ a.start.strftime('%Y-%m-%d') }}</td>
+        <td>{{ a.start|hm }}</td>
+        <td>{{ a.therapist.name if a.therapist else '' }}</td>
+        <td><a class="btn secondary small" href="{{ url_for('appointment_edit', appt_id=a.id) }}">تعديل</a></td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% else %}
+    <p class="muted">ما عنده مواعيد محجوزة.</p>
+    {% endif %}
+  </div>
+</div>
+
+<form method="post" action="{{ url_for('visit_new', patient_id=p.id) }}" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <h2>تسجيل جلسة الآن</h2>
+  <p class="muted" style="margin-top:-6px">إذا المريض جاي بموعد، الأسهل تضغط «حضر» من صفحة المواعيد.</p>
+  <div class="grid">
+    <div class="field"><label>المعالج</label>
+      <select name="therapist_id"><option value="">—</option>{% for t in therapists %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select>
+    </div>
+    <div class="field"><label>درجة الألم (0 - 10)</label><input name="pain_level" type="number" min="0" max="10"></div>
+  </div>
+  <div class="field"><label>شنو انعمل بالجلسة</label><textarea name="notes" placeholder="مثلاً: تمارين تقوية + أجهزة TENS 20 دقيقة"></textarea></div>
+  <label style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" name="counts" value="1" checked style="width:auto"> تنخصم من رصيد الجلسات</label>
+  <div class="actions"><button class="btn">تسجيل الجلسة</button></div>
+</form>
+
+<div class="card table-wrap" id="visits">
+  <h2>سجل الجلسات ({{ p.visits|length }})</h2>
+  {% if p.visits %}
+  <table>
+    <tr><th>#</th><th>التاريخ</th><th>المعالج</th><th>الألم</th><th>شنو انعمل</th><th></th></tr>
+    {% for v in p.visits %}
+    <tr>
+      <td>{{ p.visits|length - loop.index0 }}</td>
+      <td style="white-space:nowrap">{{ v.at.strftime('%Y-%m-%d') }}<div class="muted">{{ v.at|hm }}{% if not v.counts %} · مجانية{% endif %}</div></td>
+      <td colspan="3">
+        <form method="post" action="{{ url_for('visit_edit', visit_id=v.id) }}" class="filters" style="gap:6px;flex-wrap:nowrap">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <select name="therapist_id" style="width:auto"><option value="">—</option>{% for t in therapists %}<option value="{{ t.id }}" {{ 'selected' if t.id == v.therapist_id }}>{{ t.name }}</option>{% endfor %}
+            {% if v.therapist and v.therapist not in therapists %}<option value="{{ v.therapist.id }}" selected>{{ v.therapist.name }}</option>{% endif %}
+          </select>
+          <input name="pain_level" type="number" min="0" max="10" value="{{ v.pain_level if v.pain_level is not none else '' }}" style="width:70px" title="درجة الألم">
+          <input name="notes" value="{{ v.notes }}" placeholder="ملاحظات الجلسة" style="flex:1;min-width:160px">
+          <button class="btn secondary small">حفظ</button>
+        </form>
+      </td>
+      <td>
+        {% if user.is_admin %}
+        <form class="inline" method="post" action="{{ url_for('visit_delete', visit_id=v.id) }}" onsubmit="return confirm('حذف هذه الجلسة؟')">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <button class="btn danger small">✕</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted">ما أخذ جلسات بعد.</p>
+  {% endif %}
+</div>
+
+<div class="card table-wrap">
+  <h2>الفواتير</h2>
+  {% if p.invoices %}
+  <table>
+    <tr><th>الرقم</th><th>التاريخ</th><th>الخدمات</th><th class="num">المجموع</th><th class="num">الباقي</th><th>الحالة</th></tr>
+    {% for inv in p.invoices %}
+    <tr>
+      <td><a href="{{ url_for('invoice_view', invoice_id=inv.id) }}">{{ inv.number }}</a></td>
+      <td>{{ inv.created_at.strftime('%Y-%m-%d') }}</td>
+      <td>{{ inv.items|map(attribute='description')|join('، ') }}</td>
+      <td class="num">{{ inv.total|money }}</td>
+      <td class="num">{{ inv.remaining|money }}</td>
+      <td>{% include "_status.html" %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted">ما عنده فواتير.</p>
+  {% endif %}
+</div>
+{% endblock %}
