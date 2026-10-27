@@ -1,15 +1,18 @@
 /* ===== هوية مركز الأمير للطب البديل ===== */
 
-/* خط الهوية: Thmanyah Sans. إذا منصّب على الحاسبة ينقرأ من النظام،
-   وإذا ملفاته موجودة بمجلد static/fonts ينقرأ منها، وإلا نستخدم خط عربي قريب. */
+/* خط الهوية: Thmanyah Sans. ينقرأ من الخط المنصّب على الحاسبة، أو من ملفاته
+   بمجلد static/fonts (ما ترفع للإنترنت حسب رخصة الخط، شوف fonts/README.txt).
+   وإذا ما موجود، نستخدم خط عربي قريب. */
 @font-face { font-family: "Thmanyah Sans"; font-weight: 300; font-display: swap;
-  src: local("Thmanyah Sans Light"), local("ThmanyahSans-Light"), url("fonts/thmanyahsans-Light.woff2") format("woff2"), url("fonts/thmanyahsans-Light.otf") format("opentype"); }
+  src: local("thmanyah sans Light"), local("thmanyahsans-Light"), url("fonts/thmanyahsans-Light.woff2") format("woff2"); }
 @font-face { font-family: "Thmanyah Sans"; font-weight: 400; font-display: swap;
-  src: local("Thmanyah Sans Regular"), local("ThmanyahSans-Regular"), url("fonts/thmanyahsans-Regular.woff2") format("woff2"), url("fonts/thmanyahsans-Regular.otf") format("opentype"); }
+  src: local("thmanyah sans Regular"), local("thmanyahsans-Regular"), url("fonts/thmanyahsans-Regular.woff2") format("woff2"); }
 @font-face { font-family: "Thmanyah Sans"; font-weight: 500; font-display: swap;
-  src: local("Thmanyah Sans Medium"), local("ThmanyahSans-Medium"), url("fonts/thmanyahsans-Medium.woff2") format("woff2"), url("fonts/thmanyahsans-Medium.otf") format("opentype"); }
+  src: local("thmanyah sans Medium"), local("thmanyahsans-Medium"), url("fonts/thmanyahsans-Medium.woff2") format("woff2"); }
 @font-face { font-family: "Thmanyah Sans"; font-weight: 700; font-display: swap;
-  src: local("Thmanyah Sans Bold"), local("ThmanyahSans-Bold"), url("fonts/thmanyahsans-Bold.woff2") format("woff2"), url("fonts/thmanyahsans-Bold.otf") format("opentype"); }
+  src: local("thmanyah sans Bold"), local("thmanyahsans-Bold"), url("fonts/thmanyahsans-Bold.woff2") format("woff2"); }
+@font-face { font-family: "Thmanyah Sans"; font-weight: 900; font-display: swap;
+  src: local("thmanyah sans Black"), local("thmanyahsans-Black"), url("fonts/thmanyahsans-Black.woff2") format("woff2"); }
 
 :root {
   /* ألوان الخدمات من دليل الهوية */
@@ -54,7 +57,7 @@ a { color: var(--primary); text-decoration: none; }
 /* الشعار */
 .logo { display: inline-flex; align-items: center; gap: calc(var(--logo-size) * .12); color: var(--logo-ink); line-height: 1; }
 .logo-text { display: flex; flex-direction: column; align-items: flex-start; }
-.logo-name { font-weight: 700; font-size: var(--logo-size); letter-spacing: -.5px; }
+.logo-name { font-weight: 900; font-size: var(--logo-size); letter-spacing: -.5px; }
 .logo-sub { font-weight: 300; font-size: calc(var(--logo-size) * .42); margin-top: calc(var(--logo-size) * .06); opacity: .9; }
 .logo-mark { height: calc(var(--logo-size) * 1.45); width: auto; }
 

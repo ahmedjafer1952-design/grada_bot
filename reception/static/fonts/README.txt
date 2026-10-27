@@ -1,6 +1,16 @@
-ضع هنا ملفات خط Thmanyah Sans (خط الهوية) بهاي الأسماء:
-  thmanyahsans-Light.woff2   (أو .otf)
-  thmanyahsans-Regular.woff2 (أو .otf)
-  thmanyahsans-Medium.woff2  (أو .otf)
-  thmanyahsans-Bold.woff2    (أو .otf)
-وإذا الخط منصّب على الوندوز، النظام يستخدمه تلقائياً وما تحتاج تحط شي هنا.
+خط الهوية: Thmanyah Sans
+
+رخصة خط ثمانية تمنع رفع ملفات الخط على أي موقع أو منصة (ومنها GitHub)،
+فملفات الخط ما محفوظة بالمستودع. على حاسبة المركز سوّي وحدة من هذني:
+
+1) انسخ ملفات woff2 من ملف الخط المضغوط
+   (thmanyah typeface/thmanyahsans/woff2/) إلى هذا المجلد:
+     thmanyahsans-Light.woff2
+     thmanyahsans-Regular.woff2
+     thmanyahsans-Medium.woff2
+     thmanyahsans-Bold.woff2
+     thmanyahsans-Black.woff2
+
+2) أو نصّب الخط على الوندوز (دبل كلك على ملفات otf ← Install).
+
+النظام يستخدم الخط تلقائياً بأي طريقة منهن.

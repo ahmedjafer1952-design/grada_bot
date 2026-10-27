@@ -23,3 +23,9 @@ exports/*.csv
 .vscode/
 .idea/
 *.log
+
+# ملفات خط ثمانية: رخصته تمنع رفعها على أي منصة، تنحط محلياً بس
+reception/static/fonts/*.woff2
+reception/static/fonts/*.woff
+reception/static/fonts/*.otf
+reception/static/fonts/*.ttf
