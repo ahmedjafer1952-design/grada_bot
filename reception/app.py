@@ -1,5 +1,5 @@
 """
-نظام الرسبشن لمركز العلاج الطبيعي (ويب محلي):
+نظام الرسبشن لمركز الأمير للطب البديل (ويب محلي):
 ملفات المرضى، المواعيد، الجلسات والباقات، الفواتير والدخل، الموظفين والحضور.
 
 التشغيل:  python -m reception   (من مجلد grada_bot)
@@ -48,7 +48,7 @@ DATA_DIR = BASE_DIR / "data"
 DATA_DIR.mkdir(exist_ok=True)
 
 DATABASE_URL = os.getenv("RECEPTION_DATABASE_URL", f"sqlite:///{DATA_DIR / 'reception.db'}")
-STORE_NAME = os.getenv("RECEPTION_STORE_NAME", "مركز العلاج الطبيعي")
+STORE_NAME = os.getenv("RECEPTION_STORE_NAME", "مركز الأمير للطب البديل")
 STORE_PHONE = os.getenv("RECEPTION_STORE_PHONE", "")
 STORE_ADDRESS = os.getenv("RECEPTION_STORE_ADDRESS", "")
 
@@ -131,8 +131,12 @@ def _seed_services() -> None:
     """خدمات أولية حتى يبدي النظام جاهز. الأسعار أمثلة، المدير يغيّرها من صفحة الخدمات."""
     for name, price, sessions in [
         ("كشفية وتقييم", 15000, 0),
-        ("جلسة علاج طبيعي", 25000, 1),
-        ("باقة 10 جلسات", 225000, 10),
+        ("جلسة حجامة", 25000, 1),
+        ("جلسة كايروبراكتك", 35000, 1),
+        ("جلسة إبر صينية", 30000, 1),
+        ("جلسة تحفيز كهربائي", 25000, 1),
+        ("جلسة مساج", 30000, 1),
+        ("باقة 10 جلسات", 250000, 10),
     ]:
         db.add(Service(name=name, price=price, sessions=sessions))
     db.commit()

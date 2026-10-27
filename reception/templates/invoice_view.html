@@ -18,7 +18,9 @@
 <div class="invoice-paper">
   <div class="invoice-head">
     <div>
-      <div class="store">{{ store_name }}</div>
+      {% from "_logo.html" import logo %}
+      <div class="store">{{ logo(34, '#0d1a45') }}</div>
+      <div class="muted" style="margin-top:6px">{{ store_name }}</div>
       {% if store_address %}<div class="muted">{{ store_address }}</div>{% endif %}
       {% if store_phone %}<div class="muted" dir="ltr" style="text-align:right">{{ store_phone }}</div>{% endif %}
     </div>

@@ -1,10 +1,12 @@
 {% extends "base.html" %}
 {% block title %}تسجيل الدخول{% endblock %}
+{% from "_logo.html" import logo %}
+{% block body_class %}brand-bg{% endblock %}
 {% block content %}
-<div class="center-page" style="min-height: 80vh">
+<div class="center-page" style="min-height: calc(100vh - 48px)">
   <div class="center-box">
-    <h1>{{ store_name }}</h1>
-    <p class="muted">نظام الاستقبال</p>
+    <div style="margin-bottom:10px">{{ logo(64) }}</div>
+    <p class="muted" style="margin:0 0 22px">نظام الاستقبال</p>
     <form method="post" class="card">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
       <div class="field">

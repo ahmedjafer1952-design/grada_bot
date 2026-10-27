@@ -1,49 +1,100 @@
+/* ===== هوية مركز الأمير للطب البديل ===== */
+
+/* خط الهوية: Thmanyah Sans. إذا منصّب على الحاسبة ينقرأ من النظام،
+   وإذا ملفاته موجودة بمجلد static/fonts ينقرأ منها، وإلا نستخدم خط عربي قريب. */
+@font-face { font-family: "Thmanyah Sans"; font-weight: 300; font-display: swap;
+  src: local("Thmanyah Sans Light"), local("ThmanyahSans-Light"), url("fonts/thmanyahsans-Light.woff2") format("woff2"), url("fonts/thmanyahsans-Light.otf") format("opentype"); }
+@font-face { font-family: "Thmanyah Sans"; font-weight: 400; font-display: swap;
+  src: local("Thmanyah Sans Regular"), local("ThmanyahSans-Regular"), url("fonts/thmanyahsans-Regular.woff2") format("woff2"), url("fonts/thmanyahsans-Regular.otf") format("opentype"); }
+@font-face { font-family: "Thmanyah Sans"; font-weight: 500; font-display: swap;
+  src: local("Thmanyah Sans Medium"), local("ThmanyahSans-Medium"), url("fonts/thmanyahsans-Medium.woff2") format("woff2"), url("fonts/thmanyahsans-Medium.otf") format("opentype"); }
+@font-face { font-family: "Thmanyah Sans"; font-weight: 700; font-display: swap;
+  src: local("Thmanyah Sans Bold"), local("ThmanyahSans-Bold"), url("fonts/thmanyahsans-Bold.woff2") format("woff2"), url("fonts/thmanyahsans-Bold.otf") format("opentype"); }
+
 :root {
-  --bg: #f4f6f9;
+  /* ألوان الخدمات من دليل الهوية */
+  --c-cupping: #9B1C1C;   /* حجامة: أحمر داكن */
+  --c-chiro: #2563EB;     /* كايروبراكتك: أزرق ملكي */
+  --c-acu: #0D9488;       /* الإبر الصينية: تركوازي */
+  --c-electro: #7C3AED;   /* تحفيز كهربائي: بنفسجي */
+  --c-massage: #D97706;   /* مساج: برتقالي */
+
+  --ink: #070b18;         /* الأسود المزرق للخلفيات */
+  --navy: #0d1a45;
+  --bg: #f3f5fa;
   --card: #ffffff;
-  --text: #1f2933;
-  --muted: #6b7785;
-  --border: #e1e5ea;
-  --primary: #1e5aa8;
-  --primary-dark: #164682;
-  --success: #1f8a4c;
-  --success-bg: #e5f5ec;
-  --danger: #c0392b;
-  --danger-bg: #fbe9e7;
-  --warning: #b7791f;
-  --warning-bg: #fdf3e1;
+  --text: #141a2e;
+  --muted: #677089;
+  --border: #e2e6ef;
+  --primary: var(--c-chiro);
+  --primary-dark: #1d4fc4;
+  --success: var(--c-acu);
+  --success-bg: #e2f5f3;
+  --danger: var(--c-cupping);
+  --danger-bg: #fbeaea;
+  --warning: #b45f06;
+  --warning-bg: #fdf1e1;
+  --font: "Thmanyah Sans", "IBM Plex Sans Arabic", "Tajawal", "Segoe UI", Tahoma, sans-serif;
 }
 
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
-  font-family: "Tajawal", "Segoe UI", Tahoma, sans-serif;
+  font-family: var(--font);
   background: var(--bg);
   color: var(--text);
   font-size: 15px;
 }
 
+input, select, textarea, button { font-family: inherit; }
+
 a { color: var(--primary); text-decoration: none; }
 
+/* الشعار */
+.logo { display: inline-flex; align-items: center; gap: calc(var(--logo-size) * .12); color: var(--logo-ink); line-height: 1; }
+.logo-text { display: flex; flex-direction: column; align-items: flex-start; }
+.logo-name { font-weight: 700; font-size: var(--logo-size); letter-spacing: -.5px; }
+.logo-sub { font-weight: 300; font-size: calc(var(--logo-size) * .42); margin-top: calc(var(--logo-size) * .06); opacity: .9; }
+.logo-mark { height: calc(var(--logo-size) * 1.45); width: auto; }
+
+/* الخلفية الغامقة مع الدوائر الملونة (مثل شرائح الهوية) */
+.brand-bg {
+  background:
+    radial-gradient(circle at 8% 22%, rgba(13,148,136,.35) 0 34px, transparent 35px),
+    radial-gradient(circle at 15% 12%, rgba(124,58,237,.35) 0 26px, transparent 27px),
+    radial-gradient(circle at 21% 6%, rgba(217,119,6,.35) 0 18px, transparent 19px),
+    radial-gradient(circle at 3% 32%, rgba(37,99,235,.35) 0 22px, transparent 23px),
+    radial-gradient(circle at 92% 82%, rgba(124,58,237,.30) 0 30px, transparent 31px),
+    radial-gradient(circle at 85% 90%, rgba(13,148,136,.30) 0 26px, transparent 27px),
+    radial-gradient(circle at 96% 70%, rgba(155,28,28,.35) 0 18px, transparent 19px),
+    radial-gradient(ellipse at 50% 120%, #2563EB 0%, #1236a0 25%, var(--navy) 50%, var(--ink) 80%);
+  background-color: var(--ink);
+  color: #fff;
+}
+
 .topbar {
-  background: var(--primary);
+  background: linear-gradient(90deg, var(--ink) 0%, var(--navy) 60%, #1236a0 100%);
   color: #fff;
   display: flex;
   align-items: center;
   gap: 24px;
   padding: 0 20px;
   flex-wrap: wrap;
-}
-.topbar .brand { font-weight: 700; font-size: 18px; padding: 14px 0; }
-.topbar nav { display: flex; gap: 4px; flex-wrap: wrap; flex: 1; }
-.topbar nav a {
-  color: #dbe7f7;
-  padding: 16px 12px;
   border-bottom: 3px solid transparent;
+  border-image: linear-gradient(90deg, var(--c-cupping), var(--c-massage), var(--c-electro), var(--c-acu), var(--c-chiro)) 1;
 }
-.topbar nav a:hover, .topbar nav a.active { color: #fff; border-bottom-color: #fff; }
-.topbar .who { font-size: 13px; color: #dbe7f7; }
+.topbar .brand { padding: 10px 0; display: flex; }
+.topbar nav { display: flex; gap: 2px; flex-wrap: wrap; flex: 1; }
+.topbar nav a {
+  color: #c4cde6;
+  padding: 18px 11px;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -3px;
+}
+.topbar nav a:hover { color: #fff; }
+.topbar nav a.active { color: #fff; border-bottom-color: #fff; font-weight: 500; }
+.topbar .who { font-size: 13px; color: #c4cde6; }
 .topbar .who a { color: #fff; margin-inline-start: 8px; }
 
 main { max-width: 1150px; margin: 24px auto; padding: 0 16px; }
@@ -63,7 +114,11 @@ h2 { font-size: 18px; margin: 0 0 12px; }
 }
 
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 18px; }
-.stat { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+.stat { background: var(--card); border: 1px solid var(--border); border-top: 3px solid var(--c-chiro); border-radius: 10px; padding: 16px; }
+.stat:nth-child(5n+2) { border-top-color: var(--c-acu); }
+.stat:nth-child(5n+3) { border-top-color: var(--c-electro); }
+.stat:nth-child(5n+4) { border-top-color: var(--c-massage); }
+.stat:nth-child(5n+5) { border-top-color: var(--c-cupping); }
 .stat .label { color: var(--muted); font-size: 13px; }
 .stat .value { font-size: 24px; font-weight: 700; margin-top: 6px; }
 
@@ -119,6 +174,7 @@ textarea { min-height: 70px; }
 .badge.green { background: var(--success-bg); color: var(--success); }
 .badge.red { background: var(--danger-bg); color: var(--danger); }
 .badge.amber { background: var(--warning-bg); color: var(--warning); }
+.badge.blue { background: #e6eefd; color: var(--c-chiro); }
 .badge.gray { background: #eceff3; color: var(--muted); }
 
 .muted { color: var(--muted); font-size: 13px; }
@@ -135,6 +191,11 @@ textarea { min-height: 70px; }
 
 /* شاشة الدخول وشاشة الحضور */
 .center-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.brand-bg .muted { color: #b9c3de; }
+.brand-bg .center-box .card { background: rgba(255,255,255,.96); color: var(--text); border: none; box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+.brand-bg .center-box .card .muted, .brand-bg .center-box .card label { color: var(--muted); }
+.brand-bg a { color: #c9d8ff; }
+.brand-bg .flash { max-width: 380px; margin: 0 auto 14px; }
 .center-box { width: 100%; max-width: 380px; text-align: center; }
 .center-box .card { text-align: right; }
 .clock { font-size: 46px; font-weight: 700; direction: ltr; margin: 8px 0; }
@@ -150,10 +211,16 @@ textarea { min-height: 70px; }
 .invoice-paper { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 28px; }
 .invoice-head { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; border-bottom: 2px solid var(--text); padding-bottom: 14px; margin-bottom: 16px; }
 .invoice-head .store { font-size: 22px; font-weight: 700; }
+.invoice-paper .invoice-head { border-bottom: 0; position: relative; }
+.invoice-paper .invoice-head::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px;
+  background: linear-gradient(90deg, var(--c-cupping), var(--c-massage), var(--c-electro), var(--c-acu), var(--c-chiro));
+}
 
 @media print {
   .topbar, .no-print, .flash { display: none !important; }
   body { background: #fff; }
   main { margin: 0; max-width: none; }
   .invoice-paper { border: none; padding: 0; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

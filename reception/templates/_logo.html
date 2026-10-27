@@ -1,0 +1,18 @@
+{# شعار الأمير: عمود فقري من نقاط (كرات المساج) بألوان الخدمات الخمس + اسم المركز.
+   ink = لون النص (أبيض على الخلفيات الغامقة، كحلي على الفاتورة المطبوعة). #}
+{% macro logo(size=40, ink='#ffffff', sub=True) -%}
+<span class="logo" style="--logo-size: {{ size }}px; --logo-ink: {{ ink }}">
+  <span class="logo-text">
+    <span class="logo-name">الأمير</span>
+    {% if sub %}<span class="logo-sub">للطب البديل</span>{% endif %}
+  </span>
+  <svg class="logo-mark" viewBox="0 0 24 100" aria-hidden="true">
+    {% for x, y, r, c in [
+      (12, 5, 2.0, 'var(--c-chiro)'), (15, 15, 2.6, 'var(--c-cupping)'), (17, 26, 3.2, 'var(--c-massage)'),
+      (17, 38, 3.8, 'var(--c-electro)'), (15, 51, 4.4, 'var(--c-acu)'), (12, 63, 3.8, 'var(--c-chiro)'),
+      (10, 74, 3.2, 'var(--c-cupping)'), (10, 84, 2.6, 'var(--c-massage)'), (11, 93, 2.0, 'var(--c-acu)')] %}
+    <circle cx="{{ x }}" cy="{{ y }}" r="{{ r }}" fill="{{ c }}"/>
+    {% endfor %}
+  </svg>
+</span>
+{%- endmacro %}
