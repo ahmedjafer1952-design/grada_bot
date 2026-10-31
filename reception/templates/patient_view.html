@@ -4,8 +4,9 @@
 <div class="page-head">
   <h1>{{ p.name }} <span class="muted">ملف رقم {{ p.file_number }}</span></h1>
   <div class="actions" style="margin:0">
-    <a class="btn" href="{{ url_for('card_view', card_id=p.cards[0].id) if p.cards else url_for('card_new', patient_id=p.id) }}">الاستمارة</a>
-    <a class="btn" href="{{ url_for('appointment_new', patient_id=p.id) }}">+ حجز موعد</a>
+    {% if user.can('card') %}<a class="btn" href="{{ url_for('card_view', card_id=p.cards[0].id) if p.cards else url_for('card_new', patient_id=p.id) }}">الاستمارة</a>{% endif %}
+    {% if user.can('appointments') %}
+    <a class="btn" href="{{ url_for('appointment_new', patient_id=p.id) }}">+ حجز موعد</a>{% endif %}
     <a class="btn secondary" href="{{ url_for('patient_edit', patient_id=p.id) }}">تعديل الملف</a>
   </div>
 </div>
@@ -18,7 +19,7 @@
   <div class="stat"><div class="label">جلسات مدفوعة</div><div class="value">{{ p.sessions_bought }}</div></div>
   <div class="stat"><div class="label">جلسات مأخوذة</div><div class="value">{{ p.sessions_used }}</div></div>
   <div class="stat"><div class="label">الجلسات الباقية</div><div class="value">{% include "_balance.html" %}</div></div>
-  <div class="stat"><div class="label">المتبقي عليه</div><div class="value">{{ p.invoices|sum(attribute='remaining')|money }}</div></div>
+  {% if user.can('money') %}<div class="stat"><div class="label">المتبقي عليه</div><div class="value">{{ p.invoices|sum(attribute='remaining')|money }}</div></div>{% endif %}
 </div>
 
 <div class="grid" style="align-items:start">

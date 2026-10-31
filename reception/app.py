@@ -28,8 +28,10 @@ from sqlalchemy import create_engine, func, inspect, or_, select, text
 from sqlalchemy.orm import scoped_session, selectinload, sessionmaker
 
 from .models import (
-    Attendance,
+    LEGACY_RECEPTION,
+    PERMISSIONS,
     Appointment,
+    Attendance,
     Base,
     Employee,
     Expense,
@@ -93,6 +95,10 @@ def init_db() -> None:
         _backfill_payments()
     if not had_services:
         _seed_services()
+    # حسابات الاستقبال القديمة (قبل نظام الصلاحيات) تبقى تشوف نفس الواجهات
+    for u in db.scalars(select(User).where(User.permissions.is_(None), User.role != "admin")):
+        u.permissions = ",".join(LEGACY_RECEPTION)
+    db.commit()
     if db.scalar(select(func.count(User.id))) == 0:
         password = os.getenv("RECEPTION_ADMIN_PASSWORD", "").strip() or "admin"
         admin = User(username="admin", role="admin")
@@ -117,6 +123,7 @@ _NEW_COLUMNS = {
     "employees": {"is_therapist": "BOOLEAN NOT NULL DEFAULT 0"},
     "patients": {"occupation": "VARCHAR(120) NOT NULL DEFAULT ''"},
     "visits": {"card_id": "INTEGER REFERENCES treatment_cards(id)"},
+    "users": {"permissions": "TEXT"},
 }
 
 
@@ -223,13 +230,38 @@ def login_required(view):
     return wrapped
 
 
+# ترتيب اختيار الصفحة الأولى للمستخدم بعد الدخول
+HOME_PAGES = [
+    ("card", "card_new"), ("appointments", "appointments"), ("patients", "patients"), ("summary", "dashboard"),
+    ("expenses", "expenses"), ("attendance", "attendance"), ("reports", "income_report"),
+    ("employees", "employees"), ("services", "services"),
+]
+
+
+def require(permission: str):
+    """الواجهة تنفتح بس للي عنده هاي الصلاحية (المدير عنده كلشي)."""
+
+    def decorator(view):
+        @wraps(view)
+        @login_required
+        def wrapped(*args, **kwargs):
+            if not g.user.can(permission):
+                flash("ما عندك صلاحية على هاي الواجهة.", "error")
+                return redirect(url_for("home"))
+            return view(*args, **kwargs)
+
+        return wrapped
+
+    return decorator
+
+
 def admin_required(view):
     @wraps(view)
     @login_required
     def wrapped(*args, **kwargs):
         if not g.user.is_admin:
             flash("هذه الصفحة للمدير فقط.", "error")
-            return redirect(url_for("dashboard"))
+            return redirect(url_for("home"))
         return view(*args, **kwargs)
 
     return wrapped
@@ -262,12 +294,15 @@ def logout():
 @app.route("/")
 @login_required
 def home():
-    """الشاشة الرئيسية للرسبشن: استمارة المراجع."""
-    return redirect(url_for("card_new"))
+    """أول واجهة مسموحة للمستخدم (للرسبشن عادة الاستمارة)."""
+    for permission, endpoint in HOME_PAGES:
+        if g.user.can(permission):
+            return redirect(url_for(endpoint))
+    return render_template("no_access.html")
 
 
 @app.route("/summary")
-@login_required
+@require("summary")
 def dashboard():
     today = date.today()
     start = datetime.combine(today, datetime.min.time())
@@ -416,7 +451,7 @@ def _suggestions() -> dict:
 
 
 @app.route("/invoices")
-@login_required
+@require("money")
 def invoices():
     q = request.args.get("q", "").strip()
     date_from = _date(request.args.get("from"))
@@ -452,7 +487,7 @@ def invoices():
 
 
 @app.route("/invoices/new", methods=["GET", "POST"])
-@login_required
+@require("money")
 def invoice_new():
     if request.method == "POST":
         inv = Invoice(paid=0, created_by=g.user.username)
@@ -470,7 +505,7 @@ def invoice_new():
 
 
 @app.route("/invoices/<int:invoice_id>")
-@login_required
+@require("money")
 def invoice_view(invoice_id: int):
     inv = db.get(Invoice, invoice_id) or abort(404)
     return render_template(
@@ -479,7 +514,7 @@ def invoice_view(invoice_id: int):
 
 
 @app.route("/invoices/<int:invoice_id>/edit", methods=["GET", "POST"])
-@login_required
+@require("money")
 def invoice_edit(invoice_id: int):
     inv = db.get(Invoice, invoice_id) or abort(404)
     if request.method == "POST":
@@ -495,7 +530,7 @@ def invoice_edit(invoice_id: int):
 
 
 @app.route("/invoices/<int:invoice_id>/pay", methods=["POST"])
-@login_required
+@require("money")
 def invoice_pay(invoice_id: int):
     inv = db.get(Invoice, invoice_id) or abort(404)
     amount = _int(request.form.get("amount"))
@@ -532,7 +567,7 @@ def _collected(start: datetime, end: datetime) -> int:
 
 
 @app.route("/reports/income")
-@admin_required
+@require("reports")
 def income_report():
     """الدخل اليومي لشهر معيّن + الدخل الشهري لسنة كاملة، ناقص الصرفيات = الصافي."""
     try:
@@ -614,7 +649,7 @@ def income_report():
 
 
 @app.route("/reports/customers")
-@admin_required
+@require("reports")
 def customers_report():
     """عدد المرضى والمبيعات حسب المنطقة وحسب الإعلان اللي جابهم."""
     date_from = _date(request.args.get("from"), date.today().replace(day=1))
@@ -689,14 +724,14 @@ def _save_employee(emp: Employee) -> str | None:
 
 
 @app.route("/employees")
-@admin_required
+@require("employees")
 def employees():
     rows = db.scalars(select(Employee).order_by(Employee.active.desc(), Employee.name)).all()
     return render_template("employees.html", employees=rows)
 
 
 @app.route("/employees/new", methods=["GET", "POST"])
-@admin_required
+@require("employees")
 def employee_new():
     emp = Employee()
     if request.method == "POST":
@@ -712,7 +747,7 @@ def employee_new():
 
 
 @app.route("/employees/<int:emp_id>/edit", methods=["GET", "POST"])
-@admin_required
+@require("employees")
 def employee_edit(emp_id: int):
     emp = db.get(Employee, emp_id) or abort(404)
     if request.method == "POST":
@@ -728,7 +763,7 @@ def employee_edit(emp_id: int):
 
 
 @app.route("/employees/<int:emp_id>/toggle", methods=["POST"])
-@admin_required
+@require("employees")
 def employee_toggle(emp_id: int):
     emp = db.get(Employee, emp_id) or abort(404)
     emp.active = not emp.active
@@ -776,7 +811,7 @@ def checkin():
 
 
 @app.route("/attendance")
-@login_required
+@require("attendance")
 def attendance():
     day = _date(request.args.get("day"), date.today())
     emps = db.scalars(select(Employee).where(Employee.active.is_(True)).order_by(Employee.name)).all()
@@ -826,7 +861,7 @@ def attendance_manual():
 
 
 @app.route("/attendance/report")
-@admin_required
+@require("reports")
 def attendance_report():
     month_raw = request.args.get("month") or date.today().strftime("%Y-%m")
     try:
@@ -860,18 +895,35 @@ def users():
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
         role = "admin" if request.form.get("role") == "admin" else "reception"
+        chosen = [p for p in request.form.getlist("permissions") if p in PERMISSIONS]
         if not username or len(password) < 6:
             flash("اكتب اسم مستخدم، وكلمة سر 6 أحرف أو أكثر.", "error")
         elif db.scalar(select(User).where(User.username == username)):
             flash("اسم المستخدم موجود من قبل.", "error")
         else:
-            u = User(username=username, role=role)
+            u = User(username=username, role=role, permissions=",".join(chosen))
             u.set_password(password)
             db.add(u)
             db.commit()
             flash(f"تمت إضافة المستخدم {username}.", "success")
         return redirect(url_for("users"))
-    return render_template("users.html", users=db.scalars(select(User).order_by(User.id)).all())
+    return render_template(
+        "users.html", users=db.scalars(select(User).order_by(User.id)).all(), permissions=PERMISSIONS
+    )
+
+
+@app.route("/users/<int:user_id>/permissions", methods=["POST"])
+@admin_required
+def user_permissions(user_id: int):
+    u = db.get(User, user_id) or abort(404)
+    if u.id == g.user.id and request.form.get("role") != "admin":
+        flash("ما تكدر تشيل صلاحية المدير عن حسابك.", "error")
+        return redirect(url_for("users"))
+    u.role = "admin" if request.form.get("role") == "admin" else "reception"
+    u.permissions = ",".join(p for p in request.form.getlist("permissions") if p in PERMISSIONS)
+    db.commit()
+    flash(f"تم حفظ صلاحيات {u.username}.", "success")
+    return redirect(url_for("users"))
 
 
 @app.route("/users/<int:user_id>/password", methods=["POST"])
@@ -887,7 +939,7 @@ def user_password(user_id: int):
         u.set_password(password)
         db.commit()
         flash(f"تم تغيير كلمة سر {u.username}.", "success")
-    return redirect(url_for("users") if g.user.is_admin else url_for("dashboard"))
+    return redirect(url_for("users") if g.user.is_admin else url_for("home"))
 
 
 @app.route("/users/<int:user_id>/delete", methods=["POST"])

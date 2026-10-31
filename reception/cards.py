@@ -5,7 +5,7 @@ from flask import abort, flash, g, redirect, render_template, request, url_for
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from .app import _date, _int, _set_paid, admin_required, app, db, login_required
+from .app import _date, _int, _set_paid, admin_required, app, db, require
 from .models import Invoice, InvoiceItem, Patient, TreatmentCard, Visit
 
 # العلاجات بنفس ترتيب الورقة: العمود اليمين أولاً، بعده العمود اليسار
@@ -66,7 +66,9 @@ def _fill_card(card: TreatmentCard, patient: Patient) -> str | None:
     item.quantity, item.unit_price, item.sessions = sessions, card.session_price, sessions
     if not inv.items:
         inv.items.append(item)
-    _set_paid(inv, max(_int(request.form.get("paid")), 0))
+    # اللي ما عنده صلاحية المبالغ ما يشوف خانة المدفوع، فما نغيّره
+    if g.user.can("money"):
+        _set_paid(inv, max(_int(request.form.get("paid")), 0))
     return None
 
 
@@ -93,7 +95,7 @@ def _values(card: TreatmentCard | None, patient: Patient | None) -> dict:
 
 
 @app.route("/card", methods=["GET", "POST"])
-@login_required
+@require("card")
 def card_new():
     """استمارة جديدة. ?patient_id= لمراجع قديم، أو ?name= من البحث لمراجع جديد."""
     patient = db.get(Patient, _int(request.args.get("patient_id"))) if request.args.get("patient_id") else None
@@ -119,7 +121,7 @@ def card_new():
 
 
 @app.route("/card/<int:card_id>", methods=["GET", "POST"])
-@login_required
+@require("card")
 def card_view(card_id: int):
     card = db.scalar(
         select(TreatmentCard)
@@ -139,7 +141,7 @@ def card_view(card_id: int):
 
 
 @app.route("/card/<int:card_id>/circle", methods=["POST"])
-@login_required
+@require("card")
 def card_circle(card_id: int):
     """الضغط على دائرة: الدائرة الفارغة الجاية = جلسة جديدة، وآخر دائرة ممتلئة = تلغي آخر جلسة."""
     card = db.get(TreatmentCard, card_id) or abort(404)
@@ -161,7 +163,7 @@ def card_circle(card_id: int):
 
 
 @app.route("/card/<int:card_id>/pay", methods=["POST"])
-@login_required
+@require("money")
 def card_pay(card_id: int):
     card = db.get(TreatmentCard, card_id) or abort(404)
     amount = _int(request.form.get("amount"))
@@ -188,7 +190,7 @@ def card_delete(card_id: int):
 
 
 @app.route("/find")
-@login_required
+@require("card")
 def card_find():
     """البحث بالاسم: مريض واحد = نفتح استمارته، أكثر = قائمة، ولا واحد = استمارة جديدة بالاسم."""
     q = request.args.get("q", "").strip()

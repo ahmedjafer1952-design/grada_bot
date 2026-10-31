@@ -4,29 +4,31 @@
 <div class="page-head">
   <h1>الرئيسية</h1>
   <div class="actions" style="margin:0">
-    <a class="btn" href="{{ url_for('appointment_new') }}">+ حجز موعد</a>
-    <a class="btn" href="{{ url_for('patient_new') }}">+ مريض جديد</a>
-    <a class="btn secondary" href="{{ url_for('expenses') }}">+ فاتورة صرفيات</a>
+    {% if user.can('appointments') %}<a class="btn" href="{{ url_for('appointment_new') }}">+ حجز موعد</a>{% endif %}
+    {% if user.can('card') %}<a class="btn" href="{{ url_for('card_new') }}">+ استمارة</a>{% endif %}
+    {% if user.can('expenses') %}<a class="btn secondary" href="{{ url_for('expenses') }}">+ فاتورة صرفيات</a>{% endif %}
   </div>
 </div>
 
-<form class="card filters" method="get" action="{{ url_for('patients') }}">
-  <div class="field" style="flex:1"><label>بحث عن مريض (الاسم، الهاتف، رقم الملف)</label><input name="q"></div>
+{% if user.can('card') %}
+<form class="card filters" method="get" action="{{ url_for('card_find') }}">
+  <div class="field" style="flex:1"><label>بحث باسم المراجع</label><input name="q"></div>
   <button class="btn">بحث</button>
 </form>
+{% endif %}
 
 <div class="stats">
   <div class="stat"><div class="label">مواعيد اليوم (باقي منها)</div><div class="value">{{ appts|length }} <span class="muted">({{ appts_waiting }})</span></div></div>
   <div class="stat"><div class="label">مراجعين اليوم</div><div class="value">{{ patients_today }}</div></div>
   <div class="stat"><div class="label">جلسات اليوم</div><div class="value">{{ sessions_today }}</div></div>
+  {% if user.can('reports') %}
   <div class="stat"><div class="label">دخل اليوم (المقبوض)</div><div class="value">{{ todays_paid|money }}</div></div>
-  {% if user.is_admin %}
   <div class="stat"><div class="label">فواتير اليوم (الصرفيات)</div><div class="value">{{ todays_expenses|money }}</div></div>
   <div class="stat"><div class="label">صافي اليوم</div><div class="value"><span dir="ltr" style="unicode-bidi:isolate">{{ (todays_paid - todays_expenses)|money }}</span></div></div>
   <div class="stat"><div class="label">دخل هذا الشهر</div><div class="value">{{ month_paid|money }}</div></div>
   <div class="stat"><div class="label">صافي هذا الشهر</div><div class="value"><span dir="ltr" style="unicode-bidi:isolate">{{ (month_paid - month_expenses)|money }}</span></div></div>
   {% endif %}
-  <div class="stat"><div class="label">متبقي على المراجعين ({{ unpaid_count }})</div><div class="value">{{ unpaid_total|money }}</div></div>
+  {% if user.can('money') %}<div class="stat"><div class="label">متبقي على المراجعين ({{ unpaid_count }})</div><div class="value">{{ unpaid_total|money }}</div></div>{% endif %}
   <div class="stat"><div class="label">الموظفين الحاضرين</div><div class="value">{{ present }} / {{ active_count }}</div></div>
 </div>
 
@@ -41,11 +43,11 @@
     {% for a in appts %}
     <tr>
       <td><b>{{ a.start|hm }}</b></td>
-      <td><a href="{{ url_for('patient_view', patient_id=a.patient_id) }}">{{ a.patient.name }}</a></td>
+      <td>{% if user.can('patients') %}<a href="{{ url_for('patient_view', patient_id=a.patient_id) }}">{{ a.patient.name }}</a>{% else %}{{ a.patient.name }}{% endif %}</td>
       <td>{{ a.therapist.name if a.therapist else '—' }}</td>
       <td><span class="badge {{ {'booked': 'gray', 'done': 'green', 'no_show': 'red'}[a.status] }}">{{ a.status_label }}</span></td>
       <td>
-        {% if a.status == 'booked' %}
+        {% if a.status == 'booked' and user.can('appointments') %}
         <form class="inline" method="post" action="{{ url_for('appointment_status', appt_id=a.id) }}">
           <input type="hidden" name="csrf" value="{{ csrf_token() }}">
           <input type="hidden" name="status" value="done">

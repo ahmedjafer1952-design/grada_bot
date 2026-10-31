@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}ما عندك صلاحيات{% endblock %}
+{% block content %}
+<div class="card" style="max-width:520px;margin:60px auto;text-align:center">
+  <h1>أهلاً {{ user.username }}</h1>
+  <p>حسابك ما عنده صلاحية على أي واجهة بعد.</p>
+  <p class="muted">اطلب من المدير يحدد الواجهات اللي تحتاجها من صفحة «المستخدمين والصلاحيات».</p>
+  <a class="btn secondary" href="{{ url_for('logout') }}">تسجيل خروج</a>
+</div>
+{% endblock %}

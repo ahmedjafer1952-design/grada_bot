@@ -19,6 +19,23 @@ class Base(DeclarativeBase):
     pass
 
 
+# الواجهات اللي المدير يكدر يعطيها لكل مستخدم (بالترتيب اللي تطلع بيه بصفحة المستخدمين)
+PERMISSIONS = {
+    "card": "الاستمارة",
+    "money": "مبالغ الاستمارة (المدفوع والمتبقي والدفعات)",
+    "appointments": "المواعيد",
+    "patients": "ملفات المرضى",
+    "expenses": "الفواتير (تسجيل الصرفيات)",
+    "attendance": "الحضور",
+    "summary": "الملخص",
+    "reports": "الدخل والصافي والتقارير",
+    "employees": "الموظفين",
+    "services": "الخدمات والأسعار",
+}
+# اللي جان يشوفه موظف الاستقبال قبل نظام الصلاحيات، حتى الحسابات القديمة ما تتغير
+LEGACY_RECEPTION = ["card", "money", "appointments", "patients", "expenses", "attendance", "summary"]
+
+
 class User(Base):
     """حسابات الدخول للنظام. admin = المدير (كل الصلاحيات)، reception = موظف الاستقبال."""
 
@@ -28,6 +45,8 @@ class User(Base):
     username: Mapped[str] = mapped_column(String(50), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(20), default="reception")
+    # الصلاحيات مفصولة بفاصلة (المدير عنده كلشي بدون ما تنكتب)
+    permissions: Mapped[str | None] = mapped_column(Text, nullable=True, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
     def set_password(self, password: str) -> None:
@@ -39,6 +58,13 @@ class User(Base):
     @property
     def is_admin(self) -> bool:
         return self.role == "admin"
+
+    @property
+    def permission_set(self) -> set[str]:
+        return {p for p in (self.permissions or "").split(",") if p in PERMISSIONS}
+
+    def can(self, permission: str) -> bool:
+        return self.is_admin or permission in self.permission_set
 
 
 class Employee(Base):

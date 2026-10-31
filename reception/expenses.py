@@ -4,7 +4,7 @@ from datetime import date
 from flask import abort, flash, g, redirect, render_template, request, url_for
 from sqlalchemy import select
 
-from .app import _date, _int, admin_required, app, db, login_required
+from .app import _date, _int, admin_required, app, db, require
 from .models import Expense
 
 DEFAULT_CATEGORIES = [
@@ -32,9 +32,9 @@ def _fill(e: Expense) -> str | None:
 
 
 @app.route("/expenses", methods=["GET", "POST"])
-@login_required
+@require("expenses")
 def expenses():
-    """الرسبشن يسجّل ويشوف فواتير اليوم؛ المدير يشوف أي فترة ومجموع كل نوع."""
+    """أي واحد عنده الصلاحية يسجّل ويشوف فواتير اليوم؛ صلاحية التقارير تشوف أي فترة ومجموع كل نوع."""
     if request.method == "POST":
         e = Expense(created_by=g.user.username)
         error = _fill(e)
@@ -47,7 +47,7 @@ def expenses():
         return redirect(url_for("expenses", **{k: v for k, v in request.args.items()}))
 
     today = date.today()
-    if g.user.is_admin:
+    if g.user.can("reports"):
         date_from = _date(request.args.get("from"), today.replace(day=1))
         date_to = _date(request.args.get("to"), today)
     else:

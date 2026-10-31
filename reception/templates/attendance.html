@@ -7,7 +7,7 @@
     <a class="btn secondary small" href="{{ url_for('attendance', day=prev_day.isoformat()) }}">→ اليوم السابق</a>
     <form method="get" class="inline"><input type="date" name="day" value="{{ day.isoformat() }}" onchange="this.form.submit()" style="width:auto"></form>
     <a class="btn secondary small" href="{{ url_for('attendance', day=next_day.isoformat()) }}">اليوم التالي ←</a>
-    {% if user.is_admin %}<a class="btn small" href="{{ url_for('attendance_report') }}">التقرير الشهري</a>{% endif %}
+    {% if user.can('reports') %}<a class="btn small" href="{{ url_for('attendance_report') }}">التقرير الشهري</a>{% endif %}
   </div>
 </div>
 

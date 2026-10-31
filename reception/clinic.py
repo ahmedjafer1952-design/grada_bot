@@ -14,7 +14,7 @@ from .app import (
     admin_required,
     app,
     db,
-    login_required,
+    require,
 )
 from .models import Appointment, Employee, Invoice, Patient, Service, Visit
 
@@ -44,7 +44,7 @@ def _with_balance():
 # ---------------------------------------------------------------- المرضى
 
 @app.route("/patients")
-@login_required
+@require("patients")
 def patients():
     q = request.args.get("q", "").strip()
     stmt = select(Patient).options(*_with_balance()).order_by(Patient.id.desc())
@@ -106,7 +106,7 @@ def _patient_form(p: Patient | None):
 
 
 @app.route("/patients/new", methods=["GET", "POST"])
-@login_required
+@require("patients")
 def patient_new():
     if request.method == "POST":
         p = Patient()
@@ -123,7 +123,7 @@ def patient_new():
 
 
 @app.route("/patients/<int:patient_id>/edit", methods=["GET", "POST"])
-@login_required
+@require("patients")
 def patient_edit(patient_id: int):
     p = db.get(Patient, patient_id) or abort(404)
     if request.method == "POST":
@@ -140,7 +140,7 @@ def patient_edit(patient_id: int):
 
 
 @app.route("/patients/<int:patient_id>")
-@login_required
+@require("patients")
 def patient_view(patient_id: int):
     p = db.scalar(select(Patient).options(*_with_balance()).where(Patient.id == patient_id)) or abort(404)
     now = datetime.now()
@@ -154,7 +154,7 @@ def patient_view(patient_id: int):
 
 
 @app.route("/patients/<int:patient_id>/visits", methods=["POST"])
-@login_required
+@require("patients")
 def visit_new(patient_id: int):
     p = db.get(Patient, patient_id) or abort(404)
     pain = request.form.get("pain_level", "").strip()
@@ -183,7 +183,7 @@ def _warn_balance(p: Patient) -> None:
 
 
 @app.route("/visits/<int:visit_id>/edit", methods=["POST"])
-@login_required
+@require("patients")
 def visit_edit(visit_id: int):
     v = db.get(Visit, visit_id) or abort(404)
     pain = request.form.get("pain_level", "").strip()
@@ -213,7 +213,7 @@ def visit_delete(visit_id: int):
 # ---------------------------------------------------------------- المواعيد
 
 @app.route("/appointments")
-@login_required
+@require("appointments")
 def appointments():
     day = _date(request.args.get("day"), date.today())
     therapist_id = _int(request.args.get("therapist"))
@@ -309,7 +309,7 @@ def _read_appointment_fields() -> tuple[dict | None, str | None]:
 
 
 @app.route("/appointments/new", methods=["GET", "POST"])
-@login_required
+@require("appointments")
 def appointment_new():
     if request.method == "POST":
         fields, error = _read_appointment_fields()
@@ -340,7 +340,7 @@ def appointment_new():
 
 
 @app.route("/appointments/<int:appt_id>/edit", methods=["GET", "POST"])
-@login_required
+@require("appointments")
 def appointment_edit(appt_id: int):
     appt = db.get(Appointment, appt_id) or abort(404)
     if request.method == "POST":
@@ -361,7 +361,7 @@ def appointment_edit(appt_id: int):
 
 
 @app.route("/appointments/<int:appt_id>/status", methods=["POST"])
-@login_required
+@require("appointments")
 def appointment_status(appt_id: int):
     """حضر = تنسجل جلسة وتنخصم من رصيده. أي حالة ثانية تلغي الجلسة إذا كانت مسجلة."""
     appt = db.get(Appointment, appt_id) or abort(404)
@@ -398,7 +398,7 @@ def appointment_status(appt_id: int):
 # ---------------------------------------------------------------- الخدمات
 
 @app.route("/services", methods=["GET", "POST"])
-@admin_required
+@require("services")
 def services():
     if request.method == "POST":
         service_id = _int(request.form.get("service_id"))
@@ -423,7 +423,7 @@ def services():
 
 
 @app.route("/services/<int:service_id>/toggle", methods=["POST"])
-@admin_required
+@require("services")
 def service_toggle(service_id: int):
     s = db.get(Service, service_id) or abort(404)
     s.active = not s.active

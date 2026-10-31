@@ -108,6 +108,7 @@
 
     {# معلومات النظام: ما تطلع بالطباعة #}
     <div class="sheet-panel no-print">
+      {% if user.can('money') %}
       <div class="money">
         <label>المدفوع (د.ع)
           <input name="paid" id="paid" inputmode="numeric" value="{{ v.get('paid', '') }}">
@@ -115,6 +116,7 @@
         <div><span class="muted">المجموع</span><b id="total">0</b></div>
         <div><span class="muted">المتبقي</span><b id="remaining">0</b></div>
       </div>
+      {% endif %}
       <div class="actions">
         <button class="btn">حفظ الاستمارة</button>
         <button type="button" class="btn secondary" onclick="window.print()">🖨 طباعة</button>
@@ -141,14 +143,14 @@
         <button class="btn secondary">↶ إلغاء آخر جلسة</button>
       </form>
       {% endif %}
-      {% if card.invoice and card.invoice.remaining > 0 %}
+      {% if user.can('money') and card.invoice and card.invoice.remaining > 0 %}
       <form method="post" action="{{ url_for('card_pay', card_id=card.id) }}" class="inline filters" style="gap:6px">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">
         <input name="amount" inputmode="numeric" placeholder="مبلغ دفعة جديدة" style="width:170px">
         <button class="btn secondary">تسجيل دفعة</button>
       </form>
       {% endif %}
-      <a href="{{ url_for('patient_view', patient_id=card.patient_id) }}" style="margin-inline-start:auto">ملف المراجع الكامل ←</a>
+      {% if user.can('patients') %}<a href="{{ url_for('patient_view', patient_id=card.patient_id) }}" style="margin-inline-start:auto">ملف المراجع الكامل ←</a>{% endif %}
       {% if user.is_admin %}
       <form method="post" action="{{ url_for('card_delete', card_id=card.id) }}" class="inline" onsubmit="return confirm('حذف هذه الاستمارة وجلساتها ودفعاتها؟')">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">
@@ -162,7 +164,8 @@
 
 <script>
 (function () {
-  const num = id => Math.max(parseInt((document.getElementById(id).value || '0').replace(/,/g, ''), 10) || 0, 0);
+  const num = id => { const el = document.getElementById(id); return el ? Math.max(parseInt((el.value || '0').replace(/,/g, ''), 10) || 0, 0) : 0; };
+  const setText = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
   const fmt = n => n.toLocaleString('en-US') + ' د.ع';
   const circles = document.getElementById('circles');
   const done = parseInt(circles.dataset.done, 10) || 0;
@@ -170,8 +173,8 @@
   function update() {
     const count = Math.min(num('sessions_count'), {{ max_sessions }});
     const total = count * num('session_price');
-    document.getElementById('total').textContent = fmt(total);
-    document.getElementById('remaining').textContent = fmt(Math.max(total - num('paid'), 0));
+    setText('total', fmt(total));
+    setText('remaining', fmt(Math.max(total - num('paid'), 0)));
     // نرسم الدوائر من جديد إذا تغيّر العدد (الممتلئة تبقى مثل ما هي)
     const kids = circles.children;
     while (kids.length > Math.max(count, done)) circles.lastElementChild.remove();
@@ -189,7 +192,7 @@
     if (c.classList.contains('next')) document.getElementById('circle-add')?.requestSubmit();
     else if (c.classList.contains('last')) document.getElementById('circle-undo')?.requestSubmit();
   });
-  ['sessions_count', 'session_price', 'paid'].forEach(id => document.getElementById(id).addEventListener('input', update));
+  ['sessions_count', 'session_price', 'paid'].forEach(id => document.getElementById(id)?.addEventListener('input', update));
   update();
 })();
 </script>

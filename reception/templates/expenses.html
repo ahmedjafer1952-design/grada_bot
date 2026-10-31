@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-head">
   <h1>الفواتير (الصرفيات)</h1>
-  {% if user.is_admin %}<a class="btn secondary" href="{{ url_for('income_report') }}">الدخل والصافي ←</a>{% endif %}
+  {% if user.can('reports') %}<a class="btn secondary" href="{{ url_for('income_report') }}">الدخل والصافي ←</a>{% endif %}
 </div>
 
 <form method="post" class="card">
@@ -21,7 +21,7 @@
   <button class="btn">حفظ الفاتورة</button>
 </form>
 
-{% if user.is_admin %}
+{% if user.can('reports') %}
 <form class="card filters" method="get">
   <div class="field"><label>من تاريخ</label><input type="date" name="from" value="{{ date_from }}"></div>
   <div class="field"><label>إلى تاريخ</label><input type="date" name="to" value="{{ date_to }}"></div>
@@ -58,7 +58,7 @@
 {% endif %}
 
 <div class="card table-wrap">
-  <h2>{{ 'الفواتير' if user.is_admin else 'فواتير اليوم' }}</h2>
+  <h2>{{ 'الفواتير' if user.can('reports') else 'فواتير اليوم' }}</h2>
   {% if rows %}
   <table>
     <tr><th>التاريخ</th><th>النوع</th><th>التفاصيل</th><th class="num">المبلغ</th><th>سجّلها</th>{% if user.is_admin %}<th></th>{% endif %}</tr>
@@ -83,7 +83,7 @@
     <tr><th colspan="3">المجموع</th><th class="num">{{ total|money }}</th><th colspan="{{ 2 if user.is_admin else 1 }}"></th></tr>
   </table>
   {% else %}
-  <p class="muted">ما أكو فواتير{{ '' if user.is_admin else ' اليوم' }}.</p>
+  <p class="muted">ما أكو فواتير{{ '' if user.can('reports') else ' اليوم' }}.</p>
   {% endif %}
 </div>
 {% endblock %}

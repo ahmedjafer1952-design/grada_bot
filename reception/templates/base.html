@@ -13,19 +13,20 @@
   <a class="brand" href="{{ url_for('home') }}" title="{{ store_name }}">{{ logo(26) }}</a>
   {% set ep = request.endpoint or '' %}
   <nav>
-    <a href="{{ url_for('card_new') }}" class="{{ 'active' if ep.startswith('card') }}">الاستمارة</a>
-    <a href="{{ url_for('dashboard') }}" class="{{ 'active' if ep == 'dashboard' }}">الملخص</a>
-    <a href="{{ url_for('appointments') }}" class="{{ 'active' if ep.startswith('appointment') }}">المواعيد</a>
-    <a href="{{ url_for('patients') }}" class="{{ 'active' if ep.startswith('patient') or ep.startswith('visit') }}">المرضى</a>
-    <a href="{{ url_for('expenses') }}" class="{{ 'active' if ep.startswith('expense') }}">الفواتير</a>
-    <a href="{{ url_for('attendance') }}" class="{{ 'active' if ep.startswith('attendance') }}">الحضور</a>
-    {% if user.is_admin %}
-    <a href="{{ url_for('income_report') }}" class="{{ 'active' if ep == 'income_report' }}">الدخل</a>
-    <a href="{{ url_for('customers_report') }}" class="{{ 'active' if ep == 'customers_report' }}">تقرير المرضى</a>
-    <a href="{{ url_for('employees') }}" class="{{ 'active' if ep.startswith('employee') }}">الموظفين</a>
-    <a href="{{ url_for('services') }}" class="{{ 'active' if ep.startswith('service') }}">الخدمات</a>
-    <a href="{{ url_for('users') }}" class="{{ 'active' if ep.startswith('user') }}">المستخدمين</a>
-    {% endif %}
+    {% for perm, endpoint, label, prefix in [
+      ('card', 'card_new', 'الاستمارة', 'card'),
+      ('summary', 'dashboard', 'الملخص', 'dashboard'),
+      ('appointments', 'appointments', 'المواعيد', 'appointment'),
+      ('patients', 'patients', 'المرضى', 'patient'),
+      ('expenses', 'expenses', 'الفواتير', 'expense'),
+      ('attendance', 'attendance', 'الحضور', 'attendance'),
+      ('reports', 'income_report', 'الدخل', 'income_report'),
+      ('reports', 'customers_report', 'تقرير المرضى', 'customers_report'),
+      ('employees', 'employees', 'الموظفين', 'employee'),
+      ('services', 'services', 'الخدمات', 'service')] if user.can(perm) %}
+    <a href="{{ url_for(endpoint) }}" class="{{ 'active' if ep.startswith(prefix) }}">{{ label }}</a>
+    {% endfor %}
+    {% if user.is_admin %}<a href="{{ url_for('users') }}" class="{{ 'active' if ep.startswith('user') }}">المستخدمين والصلاحيات</a>{% endif %}
     <a href="{{ url_for('checkin') }}" target="_blank">شاشة الحضور ↗</a>
   </nav>
   <div class="who">{{ user.username }} <a href="{{ url_for('logout') }}">خروج</a></div>

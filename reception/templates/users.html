@@ -1,47 +1,82 @@
 {% extends "base.html" %}
-{% block title %}المستخدمين{% endblock %}
+{% block title %}المستخدمين والصلاحيات{% endblock %}
 {% block content %}
-<h1>حسابات الدخول</h1>
-<div class="card table-wrap">
-  <table>
-    <tr><th>اسم المستخدم</th><th>الصلاحية</th><th>تغيير كلمة السر</th><th></th></tr>
-    {% for u in users %}
-    <tr>
-      <td>{{ u.username }}</td>
-      <td>{% if u.is_admin %}<span class="badge green">مدير</span>{% else %}<span class="badge gray">استقبال</span>{% endif %}</td>
-      <td>
-        <form method="post" action="{{ url_for('user_password', user_id=u.id) }}" class="filters" style="gap:6px">
-          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-          <input type="password" name="password" placeholder="كلمة سر جديدة" minlength="6" required style="width:auto">
-          <button class="btn secondary small">تغيير</button>
-        </form>
-      </td>
-      <td>
-        {% if u.id != user.id %}
-        <form class="inline" method="post" action="{{ url_for('user_delete', user_id=u.id) }}" onsubmit="return confirm('حذف المستخدم {{ u.username }}؟')">
-          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-          <button class="btn danger small">حذف</button>
-        </form>
-        {% endif %}
-      </td>
-    </tr>
-    {% endfor %}
-  </table>
-</div>
+<h1>المستخدمين والصلاحيات</h1>
+<p class="muted">أشّر الواجهات اللي يشوفها كل مستخدم واضغط «حفظ الصلاحيات». الواجهة غير المؤشرة ما تطلعله بالقائمة وما يكدر يفتحها.
+  المدير يشوف كلشي، والحذف والتعديل على الصرفيات والجلسات وإدارة المستخدمين للمدير بس.</p>
 
-<form method="post" class="card">
+{% for u in users %}
+<div class="card">
+  <div class="page-head" style="margin-bottom:10px">
+    <h2 style="margin:0">{{ u.username }}
+      {% if u.is_admin %}<span class="badge green">مدير</span>{% else %}<span class="badge gray">مستخدم</span>{% endif %}
+      {% if u.id == user.id %}<span class="muted">(حسابك)</span>{% endif %}
+    </h2>
+    <div class="actions" style="margin:0">
+      <form method="post" action="{{ url_for('user_password', user_id=u.id) }}" class="filters" style="gap:6px">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <input type="password" name="password" placeholder="كلمة سر جديدة" minlength="6" required style="width:170px">
+        <button class="btn secondary small">تغيير كلمة السر</button>
+      </form>
+      {% if u.id != user.id %}
+      <form class="inline" method="post" action="{{ url_for('user_delete', user_id=u.id) }}" onsubmit="return confirm('حذف المستخدم {{ u.username }}؟')">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <button class="btn danger small">حذف</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+
+  <form method="post" action="{{ url_for('user_permissions', user_id=u.id) }}" class="perm-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label class="perm perm-admin">
+      <input type="checkbox" name="role" value="admin" {{ 'checked' if u.is_admin }} {{ 'disabled' if u.id == user.id }}>
+      <span><b>مدير</b> — يشوف كلشي ويدير المستخدمين</span>
+    </label>
+    {% if u.id == user.id %}<input type="hidden" name="role" value="admin">{% endif %}
+    <div class="perm-grid" {{ 'hidden' if u.is_admin }}>
+      {% for key, label in permissions.items() %}
+      <label class="perm">
+        <input type="checkbox" name="permissions" value="{{ key }}" {{ 'checked' if key in u.permission_set }}>
+        <span>{{ label }}</span>
+      </label>
+      {% endfor %}
+    </div>
+    {% if not u.is_admin and not u.permission_set %}<p class="muted" style="margin:6px 0 0">⚠ هذا المستخدم ما عنده أي صلاحية بعد.</p>{% endif %}
+    {% if u.id != user.id %}<div class="actions"><button class="btn small">حفظ الصلاحيات</button></div>{% endif %}
+  </form>
+</div>
+{% endfor %}
+
+<form method="post" class="card perm-form">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
   <h2>إضافة مستخدم</h2>
   <div class="grid">
     <div class="field"><label>اسم المستخدم</label><input name="username" required dir="ltr"></div>
     <div class="field"><label>كلمة السر (6 أحرف أو أكثر)</label><input name="password" type="password" minlength="6" required></div>
-    <div class="field"><label>الصلاحية</label>
-      <select name="role">
-        <option value="reception">استقبال (فواتير وحضور فقط)</option>
-        <option value="admin">مدير (كل شي)</option>
-      </select>
-    </div>
   </div>
-  <button class="btn">إضافة</button>
+  <label class="perm perm-admin">
+    <input type="checkbox" name="role" value="admin">
+    <span><b>مدير</b> — يشوف كلشي ويدير المستخدمين</span>
+  </label>
+  <div class="perm-grid">
+    {% for key, label in permissions.items() %}
+    <label class="perm">
+      <input type="checkbox" name="permissions" value="{{ key }}">
+      <span>{{ label }}</span>
+    </label>
+    {% endfor %}
+  </div>
+  <p class="muted" style="margin:6px 0 0">إذا ما أشّرت شي، المستخدم ما يشوف أي واجهة لحد ما تحدد صلاحياته.</p>
+  <div class="actions"><button class="btn">إضافة</button></div>
 </form>
+
+<script>
+  // إذا تأشّر «مدير»، نخفي قائمة الصلاحيات لأن المدير يشوف كلشي
+  document.querySelectorAll('.perm-form').forEach(f => {
+    const admin = f.querySelector('input[name=role][type=checkbox]');
+    const grid = f.querySelector('.perm-grid');
+    admin.addEventListener('change', () => { grid.hidden = admin.checked; });
+  });
+</script>
 {% endblock %}

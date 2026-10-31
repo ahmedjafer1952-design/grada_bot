@@ -25,16 +25,13 @@
   </form>
   <a class="btn" href="{{ url_for('card_new') }}">+ استمارة جديدة</a>
   <nav class="paper-links">
-    <a href="{{ url_for('appointments') }}">المواعيد</a>
-    <a href="{{ url_for('patients') }}">المرضى</a>
-    <a href="{{ url_for('expenses') }}">الفواتير</a>
-    <a href="{{ url_for('attendance') }}">الحضور</a>
-    {% if user.is_admin %}
-    <a href="{{ url_for('dashboard') }}">الملخص</a>
-    <a href="{{ url_for('income_report') }}">الدخل</a>
-    <a href="{{ url_for('employees') }}">الموظفين</a>
-    <a href="{{ url_for('users') }}">المستخدمين</a>
-    {% endif %}
+    {% for perm, endpoint, label in [
+      ('summary', 'dashboard', 'الملخص'), ('appointments', 'appointments', 'المواعيد'), ('patients', 'patients', 'المرضى'),
+      ('expenses', 'expenses', 'الفواتير'), ('attendance', 'attendance', 'الحضور'), ('reports', 'income_report', 'الدخل'),
+      ('employees', 'employees', 'الموظفين'), ('services', 'services', 'الخدمات')] if user.can(perm) %}
+    <a href="{{ url_for(endpoint) }}">{{ label }}</a>
+    {% endfor %}
+    {% if user.is_admin %}<a href="{{ url_for('users') }}">المستخدمين</a>{% endif %}
     <a href="{{ url_for('logout') }}" class="muted">خروج ({{ user.username }})</a>
   </nav>
 </div>
