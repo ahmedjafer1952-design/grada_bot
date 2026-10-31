@@ -5,17 +5,20 @@ from flask import abort, flash, g, redirect, render_template, request, url_for
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from .app import _date, _int, _set_paid, admin_required, app, db, require
+from .app import _date, _int, _set_paid, _suggestions, admin_required, app, db, require
 from .models import Invoice, InvoiceItem, Patient, TreatmentCard, Visit
 
-# العلاجات بنفس ترتيب الورقة: العمود اليمين أولاً، بعده العمود اليسار
+# العلاجات بنفس ترتيب الاستمارة: العمود اليمين أولاً، بعده العمود الثاني
 TREATMENTS = [
     "الرنين الحيوي", "تحفيز الأعصاب", "تحفيز العضلات", "الأشعة الحمراء", "المساج العلاجي",
-    "الموجات فوق الصوتية", "تحفيز بالأبر الصينية", "الكايروبرايتك", "التأهيل الحركي", "الأبر الجافة",
-    "خشنة الفقرات", "سحب الأعصاب", "الحجامة العامة", "حجامة القدم", "حجامة الظهر",
-    "سحب بالحجامة", "الطاولة المعكوسة", "سدية سحب الفقرات", "جهاز الليزر", "جهاز الشوك ويف",
+    "الموجات فوق الصوتية", "تحفيز بالأبر الصينية", "الكايروبرايتك", "التأهيل الحركي",
+    "خشبة الفقرات", "سحب الأعصاب", "الحجامة العامة", "حجامة القدم", "حجامة الظهر",
+    "سحب بالحجامة", "جهاز الشوك ويف", "سدية سحب الفقرات", "جهاز الليزر",
 ]
-MAX_SESSIONS = 30
+# أسماء تغيّرت بالاستمارة الجديدة
+RENAMED = {"خشنة الفقرات": "خشبة الفقرات"}
+# مربع الجلسات المكتملة بالاستمارة: 5 × 14 دائرة
+MAX_SESSIONS = 70
 
 
 def open_card_for(patient_id: int) -> TreatmentCard | None:
@@ -51,7 +54,10 @@ def _fill_card(card: TreatmentCard, patient: Patient) -> str | None:
     card.session_price = max(_int(request.form.get("session_price")), 0)
     card.sessions_count = sessions
     chosen = set(request.form.getlist("treatments"))
-    card.treatments = "\n".join(t for t in TREATMENTS if t in chosen)
+    # علاجات قديمة مو موجودة بالاستمارة الجديدة (مثل الأبر الجافة) تبقى محفوظة
+    kept = [t for t in card.treatment_list if t not in TREATMENTS and RENAMED.get(t) not in TREATMENTS]
+    card.treatments = "\n".join([t for t in TREATMENTS if t in chosen] + kept)
+    patient.ad_source = request.form.get("ad_source", "").strip()
 
     # الفاتورة: بند واحد = الجلسات بسعر الجلسة، وتنضاف لرصيد جلسات المريض
     inv = card.invoice
@@ -74,7 +80,8 @@ def _fill_card(card: TreatmentCard, patient: Patient) -> str | None:
 
 def _render_card(card: TreatmentCard | None, patient: Patient | None, v: dict):
     return render_template(
-        "card.html", card=card, patient=patient, v=v, treatments=TREATMENTS, max_sessions=MAX_SESSIONS
+        "card.html", card=card, patient=patient, v=v, treatments=TREATMENTS, max_sessions=MAX_SESSIONS,
+        ad_sources=_suggestions()["ad_sources"],
     )
 
 
@@ -90,7 +97,8 @@ def _values(card: TreatmentCard | None, patient: Patient | None) -> dict:
         "session_price": card.session_price if card else "",
         "sessions_count": card.sessions_count if card else "",
         "paid": card.invoice.paid if card and card.invoice else "",
-        "treatments": card.treatment_list if card else [],
+        "treatments": [RENAMED.get(t, t) for t in card.treatment_list] if card else [],
+        "ad_source": patient.ad_source if patient else "",
     }
 
 

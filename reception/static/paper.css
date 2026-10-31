@@ -55,7 +55,7 @@ body.paper-page { background: #eceef1; }
 .sheet-title { font-weight: 900; font-size: 3.15em; line-height: 1.12; text-align: right; padding-top: .3em; }
 
 /* سطور الكتابة (منقطة مثل الورقة) */
-.sheet-row { display: flex; gap: 6%; align-items: flex-start; margin-bottom: 4.2%; }
+.sheet-row { display: flex; gap: 3.5%; align-items: flex-start; margin-bottom: 4.2%; }
 .sheet-row.three > * { flex: 1 1 0; min-width: 0; }
 .sheet-row.three > .sessions { flex-grow: 1.15; }
 .line, .line > label { display: flex; align-items: baseline; gap: .45em; font-weight: 700; font-size: 1.12em; color: var(--p-ink); margin: 0; }
@@ -70,8 +70,17 @@ body.paper-page { background: #eceef1; }
   background: transparent; padding: 0 .2em .05em; min-width: 0; flex: 1; width: 100%;
 }
 .line input:focus { outline: none; border-bottom-color: var(--p-teal); background: rgba(66,138,126,.06); }
-.line input.short { flex: 0 0 3.6em; width: 3.6em; text-align: center; }
-.line input[type=date] { flex: 0 0 auto; width: auto; direction: rtl; }
+.line input.short { flex: 0 0 3.2em; width: 3.2em; text-align: center; }
+.line input.mid { flex: 0 0 5.5em; width: 5.5em; }
+.line.grow input { min-width: 4em; }
+/* السطر الأول بيه 4 خانات (الاسم، العمر، العمل، التاريخ) فنصغّره شوية حتى يكفي */
+.sheet-row.first { gap: 2.2%; }
+.sheet-row.first .line { font-size: 1.02em; gap: .35em; }
+.sheet-row.first input.short { flex-basis: 2.4em; width: 2.4em; }
+.sheet-row.first input.mid { flex-basis: 4.6em; width: 4.6em; }
+.sheet-row.first input[type=date] { flex-basis: 6.6em; width: 6.6em; font-size: .85em; }
+.sheet-row.first input[type=date]::-webkit-calendar-picker-indicator { margin: 0; padding: 0; width: .9em; }
+.line input[type=date] { flex: 0 0 7.6em; width: 7.6em; direction: rtl; font-size: .92em; }
 .line input[type=number] { -moz-appearance: textfield; }
 .line input[type=number]::-webkit-inner-spin-button, .line input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .line output { flex: 0 0 3em; text-align: center; }
@@ -99,13 +108,16 @@ body.paper-page { background: #eceef1; }
 .circle.last:hover { opacity: .7; }
 
 /* العلاجات: عمودين، نفس ترتيب الورقة */
+/* جسم الاستمارة: العلاجات (عمودين) + مربع الجلسات المكتملة على اليسار */
+.sheet-body { display: grid; grid-template-columns: 1fr 25%; gap: 5%; margin-top: 3%; flex: 1; align-items: stretch; }
 .treatments {
-  display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(10, auto);
-  grid-auto-flow: column; column-gap: 12%; row-gap: 0; margin-top: 3.5%; flex: 1; align-content: space-between;
+  display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(9, auto);
+  grid-auto-flow: column; column-gap: 7%; row-gap: 0; align-content: space-between;
 }
+.treat span { white-space: nowrap; }
 .treat {
   display: flex; justify-content: space-between; align-items: center; gap: 1em;
-  font-weight: 700; font-size: 1.12em; cursor: pointer; padding: .55em 0; position: relative;
+  font-weight: 700; font-size: 1.06em; cursor: pointer; padding: .55em 0; position: relative;
 }
 .treat input { position: absolute; opacity: 0; pointer-events: none; }
 .treat .box {
@@ -131,6 +143,7 @@ body.paper-page { background: #eceef1; }
 @media (max-width: 640px) {
   .sheet { aspect-ratio: auto; font-size: 14px; padding: 22px 16px; }
   .sheet-row { flex-wrap: wrap; gap: 12px; }
+  .sheet-body { grid-template-columns: 1fr; }
   .treatments { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-flow: row; }
 }
 
@@ -142,5 +155,21 @@ body.paper-page { background: #eceef1; }
   .sheet { box-shadow: none; width: 210mm; height: 296mm; aspect-ratio: auto; font-size: 17px; break-inside: avoid; page-break-after: avoid; }
   .line input[type=date]::-webkit-calendar-picker-indicator { display: none; }
   .circle.next { border-style: solid; border-color: #333; }
+  .done-box .circle.off { opacity: 1 !important; }
+  .done-count { display: none; }
   .line input:focus { background: transparent; }
 }
+
+/* مربع عدد الجلسات المكتملة: 5 × 14 دائرة */
+.done-box {
+  border: 1.6px solid #444; border-radius: 1.4em; padding: 1.4em .9em 1.2em;
+  display: flex; flex-direction: column; align-items: center; background: #fff;
+}
+.done-title { font-weight: 800; font-size: 1.32em; line-height: 1.25; text-align: center; margin-bottom: 1.1em; white-space: nowrap; }
+.done-box .circles {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: .62em .5em; padding: 0; justify-items: center; flex: 1; align-content: space-between;
+}
+.done-box .circle { width: 1.25em; height: 1.25em; border-width: 1.3px; }
+.done-box .circle small { font-size: .45em; margin-top: 0; }
+.done-box .circle.off { opacity: .28; }
+.done-count { margin-top: .8em; font-weight: 700; color: var(--p-teal); }

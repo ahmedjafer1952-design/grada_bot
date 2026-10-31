@@ -264,7 +264,7 @@ class TreatmentCard(Base):
 
     @property
     def treatment_list(self) -> list[str]:
-        return [t for t in self.treatments.split("\n") if t]
+        return [t for t in (self.treatments or "").split("\n") if t]
 
     @property
     def completed(self) -> int:

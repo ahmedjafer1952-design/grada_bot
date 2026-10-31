@@ -44,25 +44,22 @@
         </div>
       </header>
 
-      <div class="sheet-row">
+      <div class="sheet-row first">
         <label class="line grow">
           <span>أسم المراجع</span>
           <input name="name" value="{{ v.get('name', '') }}" required {{ '' if v.get('name') else 'autofocus' }}>
         </label>
+        <label class="line">
+          <span>عمر المراجع</span>
+          <input name="age" inputmode="numeric" value="{{ v.get('age', '') }}" class="short">
+        </label>
+        <label class="line">
+          <span>عمل المراجع</span>
+          <input name="occupation" value="{{ v.get('occupation', '') }}" class="mid">
+        </label>
         <label class="line date">
           <span>التاريخ</span>
           <input type="date" name="day" value="{{ v.get('day', '') }}">
-        </label>
-      </div>
-
-      <div class="sheet-row">
-        <label class="line">
-          <span>العمر</span>
-          <input name="age" inputmode="numeric" value="{{ v.get('age', '') }}" class="short">
-        </label>
-        <label class="line grow">
-          <span>العمل</span>
-          <input name="occupation" value="{{ v.get('occupation', '') }}">
         </label>
       </div>
 
@@ -71,38 +68,57 @@
           <span>سعر الجلسة</span>
           <input name="session_price" id="session_price" inputmode="numeric" value="{{ v.get('session_price', '') }}">
         </label>
-        <div class="line sessions">
-          <label>
-            <span>عدد الجلسات</span>
-            <input name="sessions_count" id="sessions_count" type="number" min="0" max="{{ max_sessions }}" value="{{ v.get('sessions_count', '') }}" class="short">
-          </label>
-          {# دوائر الجلسات: عددها = عدد الجلسات. الممتلئة = جلسات مكتملة. #}
-          <div class="circles" id="circles" data-done="{{ card.completed if card else 0 }}">
-            {% if card %}
-              {% for i in range(card.sessions_count) %}
-                {% set visit = card.visits[i] if i < card.completed else none %}
-                <span class="circle {{ 'filled' if visit }} {{ 'next' if i == card.completed }} {{ 'last' if visit and i == card.completed - 1 }}"
-                      title="{{ visit.at.strftime('%Y-%m-%d') if visit else ('اضغط لتسجيل الجلسة ' ~ (i + 1) if i == card.completed else 'جلسة ' ~ (i + 1)) }}">
-                  {% if visit %}<small>{{ visit.at.strftime('%d/%m') }}</small>{% endif %}
-                </span>
-              {% endfor %}
-            {% endif %}
-          </div>
-        </div>
+        <label class="line">
+          <span>المبلغ المدفوع</span>
+          {% if user.can('money') %}
+          <input name="paid" id="paid" inputmode="numeric" value="{{ v.get('paid', '') }}">
+          {% else %}<output></output>{% endif %}
+        </label>
         <div class="line">
-          <span>عدد الجلسات المكتملة</span>
-          <output class="done-count">{{ card.completed if card else 0 }}</output>
+          <span>المبلغ المتبقي</span>
+          <output id="remaining-line">{{ '' }}</output>
         </div>
       </div>
 
-      <div class="treatments">
-        {% for t in treatments %}
-        <label class="treat">
-          <span>{{ t }}</span>
-          <input type="checkbox" name="treatments" value="{{ t }}" {{ 'checked' if t in v.get('treatments', []) }}>
-          <i class="box"></i>
+      <div class="sheet-row">
+        <label class="line">
+          <span>عدد الجلسات</span>
+          <input name="sessions_count" id="sessions_count" type="number" min="0" max="{{ max_sessions }}" value="{{ v.get('sessions_count', '') }}" class="short">
         </label>
-        {% endfor %}
+        <label class="line grow">
+          <span>من أين عرفت المركز</span>
+          <input name="ad_source" value="{{ v.get('ad_source', '') }}" list="sources-list">
+        </label>
+        <datalist id="sources-list">{% for src in ad_sources %}<option value="{{ src }}">{% endfor %}</datalist>
+      </div>
+
+      <div class="sheet-body">
+        <div class="treatments">
+          {% for t in treatments %}
+          <label class="treat">
+            <span>{{ t }}</span>
+            <input type="checkbox" name="treatments" value="{{ t }}" {{ 'checked' if t in v.get('treatments', []) }}>
+            <i class="box"></i>
+          </label>
+          {% endfor %}
+        </div>
+
+        {# مربع عدد الجلسات المكتملة: 70 دائرة (5 × 14) مثل الاستمارة. الممتلئة = جلسات مكتملة. #}
+        <div class="done-box">
+          <div class="done-title">عدد الجلسات<br>المكتملة</div>
+          {% set done = card.completed if card else 0 %}
+          {% set count = (card.sessions_count if card else (v.get('sessions_count') or 0)|int) %}
+          <div class="circles" id="circles" data-done="{{ done }}">
+            {% for i in range(max_sessions) %}
+              {% set visit = card.visits[i] if card and i < done else none %}
+              <span class="circle {{ 'filled' if visit }} {{ 'next' if card and i == done and i < count }} {{ 'last' if visit and i == done - 1 }} {{ 'off' if i >= count and not visit }}"
+                    title="{{ visit.at.strftime('%Y-%m-%d') if visit else ('اضغط لتسجيل الجلسة ' ~ (i + 1) if card and i == done and i < count else 'جلسة ' ~ (i + 1)) }}">
+                {% if visit %}<small>{{ visit.at.strftime('%d/%m') }}</small>{% endif %}
+              </span>
+            {% endfor %}
+          </div>
+          <div class="done-count no-print">{{ done }} من {{ count }}</div>
+        </div>
       </div>
     </div>
 
@@ -110,10 +126,7 @@
     <div class="sheet-panel no-print">
       {% if user.can('money') %}
       <div class="money">
-        <label>المدفوع (د.ع)
-          <input name="paid" id="paid" inputmode="numeric" value="{{ v.get('paid', '') }}">
-        </label>
-        <div><span class="muted">المجموع</span><b id="total">0</b></div>
+        <div><span class="muted">المجموع (سعر الجلسة × عدد الجلسات)</span><b id="total">0</b></div>
         <div><span class="muted">المتبقي</span><b id="remaining">0</b></div>
       </div>
       {% endif %}
@@ -175,15 +188,10 @@
     const total = count * num('session_price');
     setText('total', fmt(total));
     setText('remaining', fmt(Math.max(total - num('paid'), 0)));
-    // نرسم الدوائر من جديد إذا تغيّر العدد (الممتلئة تبقى مثل ما هي)
-    const kids = circles.children;
-    while (kids.length > Math.max(count, done)) circles.lastElementChild.remove();
-    while (kids.length < count) {
-      const c = document.createElement('span');
-      c.className = 'circle';
-      c.title = 'جلسة ' + (kids.length + 1);
-      circles.appendChild(c);
-    }
+    // الدوائر ثابتة (70): اللي بعد عدد الجلسات تبهت
+    [...circles.children].forEach((c, i) => c.classList.toggle('off', i >= count && !c.classList.contains('filled')));
+    const line = document.getElementById('remaining-line');
+    if (line && document.getElementById('paid')) line.textContent = total ? Math.max(total - num('paid'), 0).toLocaleString('en-US') : '';
   }
   // الضغط على الدائرة الجاية يسجّل جلسة، وعلى آخر دائرة ممتلئة يلغيها
   circles.addEventListener('click', e => {
