@@ -6,7 +6,6 @@
   <div class="actions" style="margin:0">
     <a class="btn" href="{{ url_for('card_view', card_id=p.cards[0].id) if p.cards else url_for('card_new', patient_id=p.id) }}">الاستمارة</a>
     <a class="btn" href="{{ url_for('appointment_new', patient_id=p.id) }}">+ حجز موعد</a>
-    <a class="btn" href="{{ url_for('invoice_new', patient_id=p.id) }}">+ فاتورة</a>
     <a class="btn secondary" href="{{ url_for('patient_edit', patient_id=p.id) }}">تعديل الملف</a>
   </div>
 </div>
@@ -19,7 +18,7 @@
   <div class="stat"><div class="label">جلسات مدفوعة</div><div class="value">{{ p.sessions_bought }}</div></div>
   <div class="stat"><div class="label">جلسات مأخوذة</div><div class="value">{{ p.sessions_used }}</div></div>
   <div class="stat"><div class="label">الجلسات الباقية</div><div class="value">{% include "_balance.html" %}</div></div>
-  <div class="stat"><div class="label">عليه ديون</div><div class="value">{{ p.invoices|sum(attribute='remaining')|money }}</div></div>
+  <div class="stat"><div class="label">المتبقي عليه</div><div class="value">{{ p.invoices|sum(attribute='remaining')|money }}</div></div>
 </div>
 
 <div class="grid" style="align-items:start">
@@ -126,24 +125,4 @@
   {% endif %}
 </div>
 
-<div class="card table-wrap">
-  <h2>الفواتير</h2>
-  {% if p.invoices %}
-  <table>
-    <tr><th>الرقم</th><th>التاريخ</th><th>الخدمات</th><th class="num">المجموع</th><th class="num">الباقي</th><th>الحالة</th></tr>
-    {% for inv in p.invoices %}
-    <tr>
-      <td><a href="{{ url_for('invoice_view', invoice_id=inv.id) }}">{{ inv.number }}</a></td>
-      <td>{{ inv.created_at.strftime('%Y-%m-%d') }}</td>
-      <td>{{ inv.items|map(attribute='description')|join('، ') }}</td>
-      <td class="num">{{ inv.total|money }}</td>
-      <td class="num">{{ inv.remaining|money }}</td>
-      <td>{% include "_status.html" %}</td>
-    </tr>
-    {% endfor %}
-  </table>
-  {% else %}
-  <p class="muted">ما عنده فواتير.</p>
-  {% endif %}
-</div>
 {% endblock %}

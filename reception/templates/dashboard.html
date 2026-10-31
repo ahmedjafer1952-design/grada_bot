@@ -6,7 +6,7 @@
   <div class="actions" style="margin:0">
     <a class="btn" href="{{ url_for('appointment_new') }}">+ حجز موعد</a>
     <a class="btn" href="{{ url_for('patient_new') }}">+ مريض جديد</a>
-    <a class="btn secondary" href="{{ url_for('invoice_new') }}">+ فاتورة</a>
+    <a class="btn secondary" href="{{ url_for('expenses') }}">+ فاتورة صرفيات</a>
   </div>
 </div>
 
@@ -20,8 +20,13 @@
   <div class="stat"><div class="label">مراجعين اليوم</div><div class="value">{{ patients_today }}</div></div>
   <div class="stat"><div class="label">جلسات اليوم</div><div class="value">{{ sessions_today }}</div></div>
   <div class="stat"><div class="label">دخل اليوم (المقبوض)</div><div class="value">{{ todays_paid|money }}</div></div>
+  {% if user.is_admin %}
+  <div class="stat"><div class="label">فواتير اليوم (الصرفيات)</div><div class="value">{{ todays_expenses|money }}</div></div>
+  <div class="stat"><div class="label">صافي اليوم</div><div class="value"><span dir="ltr" style="unicode-bidi:isolate">{{ (todays_paid - todays_expenses)|money }}</span></div></div>
   <div class="stat"><div class="label">دخل هذا الشهر</div><div class="value">{{ month_paid|money }}</div></div>
-  <div class="stat"><div class="label">ديون باقية ({{ unpaid_count }} فاتورة)</div><div class="value">{{ unpaid_total|money }}</div></div>
+  <div class="stat"><div class="label">صافي هذا الشهر</div><div class="value"><span dir="ltr" style="unicode-bidi:isolate">{{ (month_paid - month_expenses)|money }}</span></div></div>
+  {% endif %}
+  <div class="stat"><div class="label">متبقي على المراجعين ({{ unpaid_count }})</div><div class="value">{{ unpaid_total|money }}</div></div>
   <div class="stat"><div class="label">الموظفين الحاضرين</div><div class="value">{{ present }} / {{ active_count }}</div></div>
 </div>
 

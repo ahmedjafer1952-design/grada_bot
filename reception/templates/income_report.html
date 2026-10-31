@@ -3,8 +3,9 @@
 {% block content %}
 {% set months = ['كانون الثاني','شباط','آذار','نيسان','أيار','حزيران','تموز','آب','أيلول','تشرين الأول','تشرين الثاني','كانون الأول'] %}
 {% set days = ['الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت','الأحد'] %}
+{% macro net(v) %}<b dir="ltr" style="unicode-bidi:isolate;color:{{ 'var(--c-acu)' if v >= 0 else 'var(--c-cupping)' }}">{{ v|money }}</b>{% endmacro %}
 <div class="page-head">
-  <h1>الدخل — {{ months[(month[5:]|int) - 1] }} {{ year }}</h1>
+  <h1>الدخل والصافي — {{ months[(month[5:]|int) - 1] }} {{ year }}</h1>
   <form method="get" class="filters no-print">
     <input type="month" name="month" value="{{ month }}" onchange="this.form.submit()" style="width:auto">
     <button type="button" class="btn secondary small" onclick="window.print()">🖨 طباعة</button>
@@ -13,24 +14,25 @@
 
 <div class="stats">
   <div class="stat"><div class="label">دخل الشهر (المقبوض)</div><div class="value">{{ month_totals.collected|money }}</div></div>
-  <div class="stat"><div class="label">مبيعات الشهر</div><div class="value">{{ month_totals.sales|money }}</div></div>
+  <div class="stat"><div class="label">فواتير الشهر (الصرفيات)</div><div class="value">{{ month_totals.expenses|money }}</div></div>
+  <div class="stat"><div class="label">صافي الشهر</div><div class="value">{{ net(month_totals.net) }}</div></div>
   <div class="stat"><div class="label">مراجعين الشهر</div><div class="value">{{ month_totals.customers }}</div></div>
   <div class="stat"><div class="label">جلسات الشهر</div><div class="value">{{ month_totals.sessions }}</div></div>
-  <div class="stat"><div class="label">معدل المراجعين باليوم</div><div class="value">{{ avg_customers }}</div></div>
   <div class="stat"><div class="label">معدل الدخل اليومي</div><div class="value">{{ avg_collected|money }}</div></div>
 </div>
 
 <div class="card table-wrap">
-  <h2>الدخل اليومي</h2>
+  <h2>كل يوم</h2>
   <table>
-    <tr><th>اليوم</th><th class="num">المراجعين</th><th class="num">الجلسات</th><th class="num">المبيعات</th><th class="num">الدخل (المقبوض)</th><th style="width:30%"></th></tr>
+    <tr><th>اليوم</th><th class="num">المراجعين</th><th class="num">الجلسات</th><th class="num">الدخل</th><th class="num">الفواتير</th><th class="num">الصافي</th><th style="width:18%"></th></tr>
     {% for r in daily_rows %}
     <tr>
       <td>{{ days[r.day.weekday()] }} {{ r.day.strftime('%d/%m') }}</td>
       <td class="num">{{ r.customers }}</td>
       <td class="num">{{ r.sessions }}</td>
-      <td class="num">{{ r.sales|money }}</td>
-      <td class="num"><b>{{ r.collected|money }}</b></td>
+      <td class="num">{{ r.collected|money }}</td>
+      <td class="num">{% if r.expenses %}<a href="{{ url_for('expenses', **{'from': r.day.isoformat(), 'to': r.day.isoformat()}) }}">{{ r.expenses|money }}</a>{% else %}{{ 0|money }}{% endif %}</td>
+      <td class="num">{{ net(r.net) }}</td>
       <td>
         {% if max_collected > 0 and r.collected > 0 %}
         <div style="background:var(--primary);height:8px;border-radius:4px;width:{{ (r.collected * 100 / max_collected)|round(0, 'ceil') }}%"></div>
@@ -38,37 +40,47 @@
       </td>
     </tr>
     {% else %}
-    <tr><td colspan="6" class="muted">ما أكو بيانات لهذا الشهر.</td></tr>
+    <tr><td colspan="7" class="muted">ما أكو بيانات لهذا الشهر.</td></tr>
     {% endfor %}
+    <tr>
+      <th>مجموع الشهر</th>
+      <th class="num">{{ month_totals.customers }}</th>
+      <th class="num">{{ month_totals.sessions }}</th>
+      <th class="num">{{ month_totals.collected|money }}</th>
+      <th class="num">{{ month_totals.expenses|money }}</th>
+      <th class="num">{{ net(month_totals.net) }}</th>
+      <th></th>
+    </tr>
   </table>
 </div>
 
 <div class="card table-wrap">
-  <h2>الدخل الشهري — سنة {{ year }}</h2>
+  <h2>كل شهر — سنة {{ year }}</h2>
   <table>
-    <tr><th>الشهر</th><th class="num">المراجعين</th><th class="num">الجلسات</th><th class="num">المبيعات</th><th class="num">الدخل (المقبوض)</th></tr>
+    <tr><th>الشهر</th><th class="num">المراجعين</th><th class="num">الجلسات</th><th class="num">الدخل</th><th class="num">الفواتير</th><th class="num">الصافي</th></tr>
     {% for r in monthly_rows %}
     <tr>
       <td><a href="{{ url_for('income_report', month='%d-%02d'|format(year, r.month)) }}">{{ months[r.month - 1] }}</a></td>
       <td class="num">{{ r.customers }}</td>
       <td class="num">{{ r.sessions }}</td>
-      <td class="num">{{ r.sales|money }}</td>
-      <td class="num"><b>{{ r.collected|money }}</b></td>
+      <td class="num">{{ r.collected|money }}</td>
+      <td class="num">{{ r.expenses|money }}</td>
+      <td class="num">{{ net(r.net) }}</td>
     </tr>
     {% endfor %}
     <tr>
       <th>مجموع السنة</th>
       <th class="num">{{ year_totals.customers }}</th>
       <th class="num">{{ year_totals.sessions }}</th>
-      <th class="num">{{ year_totals.sales|money }}</th>
       <th class="num">{{ year_totals.collected|money }}</th>
+      <th class="num">{{ year_totals.expenses|money }}</th>
+      <th class="num">{{ net(year_totals.net) }}</th>
     </tr>
   </table>
 </div>
 <p class="muted">
-  <b>المبيعات</b> = قيمة الفواتير اللي انعملت بذاك اليوم.
-  <b>الدخل</b> = الفلوس اللي استلمتها فعلاً بذاك اليوم (يشمل أقساط وديون فواتير قديمة).
-  <b>المراجعين</b> = كل مريض جه للمركز (أخذ جلسة أو انعملتله فاتورة)، ينحسب مرة وحدة باليوم.
-  <b>الجلسات</b> = جلسات العلاج اللي انعملت.
+  <b>الدخل</b> = الفلوس اللي استلمتها فعلاً من الاستمارات بذاك اليوم (يشمل دفعات المتبقي).
+  <b>الفواتير</b> = الصرفيات المسجلة بذاك اليوم.
+  <b>الصافي</b> = الدخل ناقص الفواتير (الأحمر يعني الصرفيات أكثر من الدخل).
 </p>
 {% endblock %}

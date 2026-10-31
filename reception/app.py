@@ -32,6 +32,7 @@ from .models import (
     Appointment,
     Base,
     Employee,
+    Expense,
     Invoice,
     InvoiceItem,
     Patient,
@@ -291,6 +292,8 @@ def dashboard():
         month_paid=_collected(
             datetime.combine(today.replace(day=1), datetime.min.time()), start + timedelta(days=1)
         ),
+        todays_expenses=_spent(today, today),
+        month_expenses=_spent(today.replace(day=1), today),
         present=present,
         active_count=active_count,
         appts=appts,
@@ -515,6 +518,13 @@ def invoice_delete(invoice_id: int):
     return redirect(url_for("invoices"))
 
 
+def _spent(first: date, last: date) -> int:
+    """مجموع الصرفيات من يوم إلى يوم (الاثنين ضمن الفترة)."""
+    return db.scalar(
+        select(func.coalesce(func.sum(Expense.amount), 0)).where(Expense.day >= first, Expense.day <= last)
+    )
+
+
 def _collected(start: datetime, end: datetime) -> int:
     return db.scalar(
         select(func.coalesce(func.sum(Payment.amount), 0)).where(Payment.paid_at >= start, Payment.paid_at < end)
@@ -524,7 +534,7 @@ def _collected(start: datetime, end: datetime) -> int:
 @app.route("/reports/income")
 @admin_required
 def income_report():
-    """الدخل اليومي لشهر معيّن + الدخل الشهري لسنة كاملة."""
+    """الدخل اليومي لشهر معيّن + الدخل الشهري لسنة كاملة، ناقص الصرفيات = الصافي."""
     try:
         first = datetime.strptime(request.args.get("month", ""), "%Y-%m").date()
     except ValueError:
@@ -541,9 +551,12 @@ def income_report():
         select(Payment).where(Payment.paid_at >= year_start, Payment.paid_at < year_end)
     ).all()
     visits_year = db.scalars(select(Visit).where(Visit.at >= year_start, Visit.at < year_end)).all()
+    expenses_year = db.scalars(
+        select(Expense).where(Expense.day >= year_start.date(), Expense.day < year_end.date())
+    ).all()
 
     def empty():
-        return {"customers": 0, "sessions": 0, "sales": 0, "collected": 0}
+        return {"customers": 0, "sessions": 0, "sales": 0, "collected": 0, "expenses": 0}
 
     daily = {d: empty() for d in range(1, days_in_month + 1)}
     monthly = {m: empty() for m in range(1, 13)}
@@ -555,6 +568,10 @@ def income_report():
         monthly[p.paid_at.month]["collected"] += p.amount
         if p.paid_at.month == first.month:
             daily[p.paid_at.day]["collected"] += p.amount
+    for e in expenses_year:
+        monthly[e.day.month]["expenses"] += e.amount
+        if e.day.month == first.month:
+            daily[e.day.day]["expenses"] += e.amount
     for v in visits_year:
         monthly[v.at.month]["sessions"] += 1
         if v.at.month == first.month:
@@ -571,11 +588,14 @@ def income_report():
         if d.month == first.month:
             daily[d.day]["customers"] += len(seen)
 
+    for v in list(daily.values()) + list(monthly.values()):
+        v["net"] = v["collected"] - v["expenses"]
+
     today = date.today()
     daily_rows = [
         {"day": date(first.year, first.month, d), **v}
         for d, v in daily.items()
-        if date(first.year, first.month, d) <= today or v["customers"] or v["collected"] or v["sessions"]
+        if date(first.year, first.month, d) <= today or v["customers"] or v["collected"] or v["sessions"] or v["expenses"]
     ]
     month_totals = monthly[first.month]
     active_days = sum(1 for r in daily_rows if r["customers"])
@@ -586,7 +606,7 @@ def income_report():
         daily_rows=list(reversed(daily_rows)),
         monthly_rows=[{"month": m, **v} for m, v in monthly.items()],
         month_totals=month_totals,
-        year_totals={k: sum(v[k] for v in monthly.values()) for k in ("customers", "sessions", "sales", "collected")},
+        year_totals={k: sum(v[k] for v in monthly.values()) for k in ("customers", "sessions", "sales", "collected", "expenses", "net")},
         avg_customers=round(month_totals["customers"] / active_days, 1) if active_days else 0,
         avg_collected=round(month_totals["collected"] / len(daily_rows)) if daily_rows else 0,
         max_collected=max((r["collected"] for r in daily_rows), default=0),
@@ -883,6 +903,6 @@ def user_delete(user_id: int):
     return redirect(url_for("users"))
 
 
-from . import cards, clinic  # noqa: E402,F401  (استمارة المراجع، المرضى، المواعيد، الخدمات)
+from . import cards, clinic, expenses  # noqa: E402,F401  (الاستمارة، المرضى، المواعيد، الخدمات، الصرفيات)
 
 init_db()

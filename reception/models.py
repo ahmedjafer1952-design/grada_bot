@@ -320,3 +320,17 @@ class Payment(Base):
     received_by: Mapped[str] = mapped_column(String(50), default="")
 
     invoice: Mapped[Invoice] = relationship(back_populates="payments")
+
+
+class Expense(Base):
+    """صرفية (فاتورة مصاريف المركز): تنخصم من الدخل."""
+
+    __tablename__ = "expenses"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    day: Mapped[date] = mapped_column(Date, default=date.today, index=True)
+    category: Mapped[str] = mapped_column(String(80), default="", index=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    amount: Mapped[int] = mapped_column(Integer, default=0)
+    created_by: Mapped[str] = mapped_column(String(50), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)

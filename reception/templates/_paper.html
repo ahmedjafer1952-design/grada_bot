@@ -27,7 +27,7 @@
   <nav class="paper-links">
     <a href="{{ url_for('appointments') }}">المواعيد</a>
     <a href="{{ url_for('patients') }}">المرضى</a>
-    <a href="{{ url_for('invoices') }}">الفواتير</a>
+    <a href="{{ url_for('expenses') }}">الفواتير</a>
     <a href="{{ url_for('attendance') }}">الحضور</a>
     {% if user.is_admin %}
     <a href="{{ url_for('dashboard') }}">الملخص</a>

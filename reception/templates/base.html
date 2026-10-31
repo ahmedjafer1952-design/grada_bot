@@ -17,7 +17,7 @@
     <a href="{{ url_for('dashboard') }}" class="{{ 'active' if ep == 'dashboard' }}">الملخص</a>
     <a href="{{ url_for('appointments') }}" class="{{ 'active' if ep.startswith('appointment') }}">المواعيد</a>
     <a href="{{ url_for('patients') }}" class="{{ 'active' if ep.startswith('patient') or ep.startswith('visit') }}">المرضى</a>
-    <a href="{{ url_for('invoices') }}" class="{{ 'active' if ep.startswith('invoice') }}">الفواتير</a>
+    <a href="{{ url_for('expenses') }}" class="{{ 'active' if ep.startswith('expense') }}">الفواتير</a>
     <a href="{{ url_for('attendance') }}" class="{{ 'active' if ep.startswith('attendance') }}">الحضور</a>
     {% if user.is_admin %}
     <a href="{{ url_for('income_report') }}" class="{{ 'active' if ep == 'income_report' }}">الدخل</a>
