@@ -75,10 +75,10 @@ body.paper-page { background: #eceef1; }
 .line.grow input { min-width: 4em; }
 /* السطر الأول بيه 4 خانات (الاسم، العمر، العمل، التاريخ) فنصغّره شوية حتى يكفي */
 .sheet-row.first { gap: 2.2%; }
-.sheet-row.first .line { font-size: 1.02em; gap: .35em; }
+.sheet-row.first .line { font-size: .98em; gap: .3em; }
 .sheet-row.first input.short { flex-basis: 2.4em; width: 2.4em; }
 .sheet-row.first input.mid { flex-basis: 4.6em; width: 4.6em; }
-.sheet-row.first input[type=date] { flex-basis: 6.6em; width: 6.6em; font-size: .85em; }
+.sheet-row.first input[type=date] { flex-basis: 7.6em; width: 7.6em; font-size: .82em; }
 .sheet-row.first input[type=date]::-webkit-calendar-picker-indicator { margin: 0; padding: 0; width: .9em; }
 .line input[type=date] { flex: 0 0 7.6em; width: 7.6em; direction: rtl; font-size: .92em; }
 .line input[type=number] { -moz-appearance: textfield; }
