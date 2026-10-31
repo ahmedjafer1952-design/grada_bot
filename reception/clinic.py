@@ -77,6 +77,7 @@ def _fill_patient(p: Patient) -> str | None:
     p.area = request.form.get("area", "").strip()
     p.ad_source = request.form.get("ad_source", "").strip()
     p.referring_doctor = request.form.get("referring_doctor", "").strip()
+    p.occupation = request.form.get("occupation", "").strip()
     p.diagnosis = request.form.get("diagnosis", "").strip()
     p.medical_history = request.form.get("medical_history", "").strip()
     p.notes = request.form.get("notes", "").strip()
@@ -96,7 +97,8 @@ def _patient_form(p: Patient | None):
         v = request.form
     elif p:
         v = {**{k: getattr(p, k) for k in (
-            "name", "phone", "gender", "area", "ad_source", "referring_doctor", "diagnosis", "medical_history", "notes"
+            "name", "phone", "gender", "area", "ad_source", "referring_doctor", "occupation", "diagnosis",
+            "medical_history", "notes"
         )}, "age": p.age or ""}
     else:
         v = {}
@@ -369,10 +371,14 @@ def appointment_status(appt_id: int):
     visit = db.scalar(select(Visit).where(Visit.appointment_id == appt.id))
     if status == "done" and visit is None:
         now = datetime.now().replace(microsecond=0)
+        from .cards import open_card_for  # استيراد هنا لأن cards يستورد من clinic
+
+        card = open_card_for(appt.patient_id)
         db.add(Visit(
             patient_id=appt.patient_id,
             therapist_id=appt.therapist_id,
             appointment_id=appt.id,
+            card_id=card.id if card else None,
             at=now if appt.start.date() == now.date() else appt.start,
             created_by=g.user.username,
         ))

@@ -10,10 +10,11 @@
 <body class="{% block body_class %}{% endblock %}">
 {% if user %}
 <header class="topbar">
-  <a class="brand" href="{{ url_for('dashboard') }}" title="{{ store_name }}">{{ logo(26) }}</a>
+  <a class="brand" href="{{ url_for('home') }}" title="{{ store_name }}">{{ logo(26) }}</a>
   {% set ep = request.endpoint or '' %}
   <nav>
-    <a href="{{ url_for('dashboard') }}" class="{{ 'active' if ep == 'dashboard' }}">الرئيسية</a>
+    <a href="{{ url_for('card_new') }}" class="{{ 'active' if ep.startswith('card') }}">الاستمارة</a>
+    <a href="{{ url_for('dashboard') }}" class="{{ 'active' if ep == 'dashboard' }}">الملخص</a>
     <a href="{{ url_for('appointments') }}" class="{{ 'active' if ep.startswith('appointment') }}">المواعيد</a>
     <a href="{{ url_for('patients') }}" class="{{ 'active' if ep.startswith('patient') or ep.startswith('visit') }}">المرضى</a>
     <a href="{{ url_for('invoices') }}" class="{{ 'active' if ep.startswith('invoice') }}">الفواتير</a>

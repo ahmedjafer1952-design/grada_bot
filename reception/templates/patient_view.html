@@ -4,6 +4,7 @@
 <div class="page-head">
   <h1>{{ p.name }} <span class="muted">ملف رقم {{ p.file_number }}</span></h1>
   <div class="actions" style="margin:0">
+    <a class="btn" href="{{ url_for('card_view', card_id=p.cards[0].id) if p.cards else url_for('card_new', patient_id=p.id) }}">الاستمارة</a>
     <a class="btn" href="{{ url_for('appointment_new', patient_id=p.id) }}">+ حجز موعد</a>
     <a class="btn" href="{{ url_for('invoice_new', patient_id=p.id) }}">+ فاتورة</a>
     <a class="btn secondary" href="{{ url_for('patient_edit', patient_id=p.id) }}">تعديل الملف</a>
@@ -27,6 +28,7 @@
     <table>
       <tr><th style="width:40%">الهاتف</th><td dir="ltr" style="text-align:right">{{ p.phone or '—' }}</td></tr>
       <tr><th>العمر / الجنس</th><td>{{ p.age or '—' }} {{ ('/ ' ~ p.gender) if p.gender }}</td></tr>
+      <tr><th>العمل</th><td>{{ p.occupation or '—' }}</td></tr>
       <tr><th>المنطقة</th><td>{{ p.area or '—' }}</td></tr>
       <tr><th>عرف بالمركز من</th><td>{{ p.ad_source or '—' }}</td></tr>
       <tr><th>الطبيب المحيل</th><td>{{ p.referring_doctor or '—' }}</td></tr>
@@ -69,6 +71,24 @@
   <label style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" name="counts" value="1" checked style="width:auto"> تنخصم من رصيد الجلسات</label>
   <div class="actions"><button class="btn">تسجيل الجلسة</button></div>
 </form>
+
+{% if p.cards|length > 1 %}
+<div class="card table-wrap">
+  <h2>الاستمارات</h2>
+  <table>
+    <tr><th>التاريخ</th><th>العلاجات</th><th class="num">الجلسات</th><th class="num">سعر الجلسة</th><th></th></tr>
+    {% for c in p.cards %}
+    <tr>
+      <td>{{ c.day }}</td>
+      <td>{{ c.treatment_list|join('، ') or '—' }}</td>
+      <td class="num">{{ c.completed }} / {{ c.sessions_count }}</td>
+      <td class="num">{{ c.session_price|money }}</td>
+      <td><a class="btn secondary small" href="{{ url_for('card_view', card_id=c.id) }}">فتح</a></td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
 
 <div class="card table-wrap" id="visits">
   <h2>سجل الجلسات ({{ p.visits|length }})</h2>

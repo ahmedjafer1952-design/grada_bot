@@ -106,6 +106,7 @@ class Patient(Base):
     area: Mapped[str] = mapped_column(String(80), default="")
     ad_source: Mapped[str] = mapped_column(String(80), default="")
     referring_doctor: Mapped[str] = mapped_column(String(120), default="")
+    occupation: Mapped[str] = mapped_column(String(120), default="", server_default="")
     diagnosis: Mapped[str] = mapped_column(Text, default="")
     # أمراض مزمنة، حساسية، عمليات سابقة... أشياء لازم المعالج ينتبه لها
     medical_history: Mapped[str] = mapped_column(Text, default="")
@@ -118,6 +119,9 @@ class Patient(Base):
     )
     appointments: Mapped[list["Appointment"]] = relationship(
         back_populates="patient", cascade="all, delete-orphan", order_by="Appointment.start"
+    )
+    cards: Mapped[list["TreatmentCard"]] = relationship(
+        back_populates="patient", cascade="all, delete-orphan", order_by="TreatmentCard.id.desc()"
     )
 
     @property
@@ -195,6 +199,8 @@ class Visit(Base):
     patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"), index=True)
     therapist_id: Mapped[int | None] = mapped_column(ForeignKey("employees.id"), nullable=True)
     appointment_id: Mapped[int | None] = mapped_column(ForeignKey("appointments.id"), nullable=True)
+    # الاستمارة اللي تنحسب عليها الجلسة (دائرة من دوائرها)
+    card_id: Mapped[int | None] = mapped_column(ForeignKey("treatment_cards.id"), nullable=True, index=True)
     at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, index=True)
     # درجة الألم من 0 إلى 10 حتى نتابع تحسّن المريض
     pain_level: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -204,6 +210,36 @@ class Visit(Base):
 
     patient: Mapped[Patient] = relationship(back_populates="visits")
     therapist: Mapped[Employee | None] = relationship()
+
+
+class TreatmentCard(Base):
+    """استمارة المراجع (نفس الورقة): العلاجات المؤشرة، سعر الجلسة، عدد الجلسات.
+    كل استمارة إلها فاتورة (للمدفوع والمتبقي والدخل)، وكل دائرة مكتملة = جلسة (Visit)."""
+
+    __tablename__ = "treatment_cards"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"), index=True)
+    invoice_id: Mapped[int | None] = mapped_column(ForeignKey("invoices.id"), nullable=True)
+    day: Mapped[date] = mapped_column(Date, default=date.today)
+    session_price: Mapped[int] = mapped_column(Integer, default=0)
+    sessions_count: Mapped[int] = mapped_column(Integer, default=0)
+    # العلاجات المؤشرة، كل علاج بسطر
+    treatments: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[str] = mapped_column(String(50), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+    patient: Mapped[Patient] = relationship(back_populates="cards")
+    invoice: Mapped["Invoice | None"] = relationship(cascade="all, delete-orphan", single_parent=True)
+    visits: Mapped[list["Visit"]] = relationship(order_by="Visit.at")
+
+    @property
+    def treatment_list(self) -> list[str]:
+        return [t for t in self.treatments.split("\n") if t]
+
+    @property
+    def completed(self) -> int:
+        return len(self.visits)
 
 
 class Invoice(Base):

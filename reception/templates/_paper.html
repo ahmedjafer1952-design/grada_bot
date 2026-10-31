@@ -1,0 +1,41 @@
+{# شعار الورقة: النص أسود والنقاط على يمينه بألوان الورقة #}
+{% macro paper_logo() -%}
+<span class="paper-logo">
+  <svg class="paper-logo-mark" viewBox="0 0 22 100" aria-hidden="true">
+    {% for x, y, r, c in [
+      (12, 4, 1.6, 'var(--p-blue)'), (14, 13, 2.4, 'var(--p-red)'), (15, 24, 3.0, 'var(--p-orange)'),
+      (15, 37, 3.9, 'var(--p-purple)'), (13, 52, 4.6, 'var(--p-teal)'), (11, 66, 3.0, 'var(--p-blue)'),
+      (11, 78, 2.4, 'var(--p-red)'), (12, 89, 1.6, 'var(--p-orange)')] %}
+    <circle cx="{{ x }}" cy="{{ y }}" r="{{ r }}" fill="{{ c }}"/>
+    {% endfor %}
+  </svg>
+  <span class="paper-logo-text">
+    <span class="paper-logo-name">الأمير</span>
+    <span class="paper-logo-sub">للطب البديل</span>
+  </span>
+</span>
+{%- endmacro %}
+
+{# شريط فوق الاستمارة: بحث بالاسم + روابط باقي النظام (ما يطلع بالطباعة) #}
+{% macro toolbar(user) -%}
+<div class="paper-toolbar no-print">
+  <form method="get" action="{{ url_for('card_find') }}" class="paper-search">
+    <input name="q" placeholder="ابحث باسم المراجع…" value="{{ request.args.get('q', '') if request.endpoint == 'card_find' }}">
+    <button class="btn">بحث</button>
+  </form>
+  <a class="btn" href="{{ url_for('card_new') }}">+ استمارة جديدة</a>
+  <nav class="paper-links">
+    <a href="{{ url_for('appointments') }}">المواعيد</a>
+    <a href="{{ url_for('patients') }}">المرضى</a>
+    <a href="{{ url_for('invoices') }}">الفواتير</a>
+    <a href="{{ url_for('attendance') }}">الحضور</a>
+    {% if user.is_admin %}
+    <a href="{{ url_for('dashboard') }}">الملخص</a>
+    <a href="{{ url_for('income_report') }}">الدخل</a>
+    <a href="{{ url_for('employees') }}">الموظفين</a>
+    <a href="{{ url_for('users') }}">المستخدمين</a>
+    {% endif %}
+    <a href="{{ url_for('logout') }}" class="muted">خروج ({{ user.username }})</a>
+  </nav>
+</div>
+{%- endmacro %}

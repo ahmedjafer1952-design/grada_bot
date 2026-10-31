@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ v.name or 'استمارة مراجع' }} — {{ store_name }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='paper.css') }}">
+</head>
+<body class="paper-page">
+{% from "_paper.html" import paper_logo, toolbar %}
+{{ toolbar(user) }}
+
+<div class="paper-wrap">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for cat, msg in messages %}<div class="flash {{ cat }} no-print">{{ msg }}</div>{% endfor %}
+  {% endwith %}
+
+  <form method="post" id="card-form" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+
+    <div class="sheet">
+      {# الدوائر الفاتحة بالخلفية، بنفس أماكن الورقة تقريباً #}
+      <span class="bubble" style="--x:41%; --y:1.3%; --s:3.6%; --c:var(--p-lav)"></span>
+      <span class="bubble" style="--x:37.5%; --y:8%; --s:5.4%; --c:var(--p-pink)"></span>
+      <span class="bubble" style="--x:33.5%; --y:15.2%; --s:7.4%; --c:var(--p-peach)"></span>
+      <span class="bubble" style="--x:22.5%; --y:22.5%; --s:10.6%; --c:var(--p-lav)"></span>
+      <span class="bubble" style="--x:8.7%; --y:30.2%; --s:12.4%; --c:var(--p-mint)"></span>
+      <span class="bubble" style="--x:1.5%; --y:40.8%; --s:7.4%; --c:var(--p-lav)"></span>
+      <span class="bubble" style="--x:-1.5%; --y:50.5%; --s:5.4%; --c:var(--p-pink)"></span>
+      <span class="bubble" style="--x:-1%; --y:58.2%; --s:3.6%; --c:var(--p-peach)"></span>
+      <span class="bubble" style="--x:97.6%; --y:51.4%; --s:3.6%; --c:var(--p-lav)"></span>
+      <span class="bubble" style="--x:95.6%; --y:58.2%; --s:5.4%; --c:var(--p-pink)"></span>
+      <span class="bubble" style="--x:92%; --y:65.3%; --s:7.4%; --c:var(--p-peach)"></span>
+      <span class="bubble" style="--x:80.8%; --y:72.6%; --s:10.6%; --c:var(--p-lav)"></span>
+      <span class="bubble" style="--x:67%; --y:80.3%; --s:12.4%; --c:var(--p-mint)"></span>
+      <span class="bubble" style="--x:59.8%; --y:91%; --s:7.4%; --c:var(--p-lav)"></span>
+
+      <header class="sheet-head">
+        <div class="sheet-logo">{{ paper_logo() }}</div>
+        <div class="sheet-title">
+          <div><span style="color:var(--p-red)">سلسلة</span> <span style="color:var(--p-orange)">الأمير</span></div>
+          <div><span style="color:var(--p-purple)">للطب</span> <span style="color:var(--p-teal)">البـديل</span></div>
+        </div>
+      </header>
+
+      <div class="sheet-row">
+        <label class="line grow">
+          <span>أسم المراجع</span>
+          <input name="name" value="{{ v.get('name', '') }}" required {{ '' if v.get('name') else 'autofocus' }}>
+        </label>
+        <label class="line date">
+          <span>التاريخ</span>
+          <input type="date" name="day" value="{{ v.get('day', '') }}">
+        </label>
+      </div>
+
+      <div class="sheet-row">
+        <label class="line">
+          <span>العمر</span>
+          <input name="age" inputmode="numeric" value="{{ v.get('age', '') }}" class="short">
+        </label>
+        <label class="line grow">
+          <span>العمل</span>
+          <input name="occupation" value="{{ v.get('occupation', '') }}">
+        </label>
+      </div>
+
+      <div class="sheet-row three">
+        <label class="line">
+          <span>سعر الجلسة</span>
+          <input name="session_price" id="session_price" inputmode="numeric" value="{{ v.get('session_price', '') }}">
+        </label>
+        <div class="line sessions">
+          <label>
+            <span>عدد الجلسات</span>
+            <input name="sessions_count" id="sessions_count" type="number" min="0" max="{{ max_sessions }}" value="{{ v.get('sessions_count', '') }}" class="short">
+          </label>
+          {# دوائر الجلسات: عددها = عدد الجلسات. الممتلئة = جلسات مكتملة. #}
+          <div class="circles" id="circles" data-done="{{ card.completed if card else 0 }}">
+            {% if card %}
+              {% for i in range(card.sessions_count) %}
+                {% set visit = card.visits[i] if i < card.completed else none %}
+                <span class="circle {{ 'filled' if visit }} {{ 'next' if i == card.completed }} {{ 'last' if visit and i == card.completed - 1 }}"
+                      title="{{ visit.at.strftime('%Y-%m-%d') if visit else ('اضغط لتسجيل الجلسة ' ~ (i + 1) if i == card.completed else 'جلسة ' ~ (i + 1)) }}">
+                  {% if visit %}<small>{{ visit.at.strftime('%d/%m') }}</small>{% endif %}
+                </span>
+              {% endfor %}
+            {% endif %}
+          </div>
+        </div>
+        <div class="line">
+          <span>عدد الجلسات المكتملة</span>
+          <output class="done-count">{{ card.completed if card else 0 }}</output>
+        </div>
+      </div>
+
+      <div class="treatments">
+        {% for t in treatments %}
+        <label class="treat">
+          <span>{{ t }}</span>
+          <input type="checkbox" name="treatments" value="{{ t }}" {{ 'checked' if t in v.get('treatments', []) }}>
+          <i class="box"></i>
+        </label>
+        {% endfor %}
+      </div>
+    </div>
+
+    {# معلومات النظام: ما تطلع بالطباعة #}
+    <div class="sheet-panel no-print">
+      <div class="money">
+        <label>المدفوع (د.ع)
+          <input name="paid" id="paid" inputmode="numeric" value="{{ v.get('paid', '') }}">
+        </label>
+        <div><span class="muted">المجموع</span><b id="total">0</b></div>
+        <div><span class="muted">المتبقي</span><b id="remaining">0</b></div>
+      </div>
+      <div class="actions">
+        <button class="btn">حفظ الاستمارة</button>
+        <button type="button" class="btn secondary" onclick="window.print()">🖨 طباعة</button>
+        {% if card %}<a class="btn secondary" href="{{ url_for('card_new', patient_id=card.patient_id) }}">+ استمارة جديدة لنفس المراجع</a>{% endif %}
+      </div>
+    </div>
+  </form>
+
+  {% if card %}
+  <div class="sheet-panel no-print">
+    <div class="actions" style="margin:0;align-items:center">
+      {% if card.completed < card.sessions_count %}
+      <form method="post" action="{{ url_for('card_circle', card_id=card.id) }}" class="inline" id="circle-add">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <button class="btn">✓ تسجيل جلسة اليوم ({{ card.completed + 1 }} من {{ card.sessions_count }})</button>
+      </form>
+      {% else %}
+      <span class="badge green">الجلسات كلها مكتملة</span>
+      {% endif %}
+      {% if card.completed %}
+      <form method="post" action="{{ url_for('card_circle', card_id=card.id) }}" class="inline" id="circle-undo" onsubmit="return confirm('إلغاء آخر جلسة؟')">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="undo">
+        <button class="btn secondary">↶ إلغاء آخر جلسة</button>
+      </form>
+      {% endif %}
+      {% if card.invoice and card.invoice.remaining > 0 %}
+      <form method="post" action="{{ url_for('card_pay', card_id=card.id) }}" class="inline filters" style="gap:6px">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <input name="amount" inputmode="numeric" placeholder="مبلغ دفعة جديدة" style="width:170px">
+        <button class="btn secondary">تسجيل دفعة</button>
+      </form>
+      {% endif %}
+      <a href="{{ url_for('patient_view', patient_id=card.patient_id) }}" style="margin-inline-start:auto">ملف المراجع الكامل ←</a>
+      {% if user.is_admin %}
+      <form method="post" action="{{ url_for('card_delete', card_id=card.id) }}" class="inline" onsubmit="return confirm('حذف هذه الاستمارة وجلساتها ودفعاتها؟')">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <button class="btn danger small">حذف</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+<script>
+(function () {
+  const num = id => Math.max(parseInt((document.getElementById(id).value || '0').replace(/,/g, ''), 10) || 0, 0);
+  const fmt = n => n.toLocaleString('en-US') + ' د.ع';
+  const circles = document.getElementById('circles');
+  const done = parseInt(circles.dataset.done, 10) || 0;
+
+  function update() {
+    const count = Math.min(num('sessions_count'), {{ max_sessions }});
+    const total = count * num('session_price');
+    document.getElementById('total').textContent = fmt(total);
+    document.getElementById('remaining').textContent = fmt(Math.max(total - num('paid'), 0));
+    // نرسم الدوائر من جديد إذا تغيّر العدد (الممتلئة تبقى مثل ما هي)
+    const kids = circles.children;
+    while (kids.length > Math.max(count, done)) circles.lastElementChild.remove();
+    while (kids.length < count) {
+      const c = document.createElement('span');
+      c.className = 'circle';
+      c.title = 'جلسة ' + (kids.length + 1);
+      circles.appendChild(c);
+    }
+  }
+  // الضغط على الدائرة الجاية يسجّل جلسة، وعلى آخر دائرة ممتلئة يلغيها
+  circles.addEventListener('click', e => {
+    const c = e.target.closest('.circle');
+    if (!c) return;
+    if (c.classList.contains('next')) document.getElementById('circle-add')?.requestSubmit();
+    else if (c.classList.contains('last')) document.getElementById('circle-undo')?.requestSubmit();
+  });
+  ['sessions_count', 'session_price', 'paid'].forEach(id => document.getElementById(id).addEventListener('input', update));
+  update();
+})();
+</script>
+</body>
+</html>

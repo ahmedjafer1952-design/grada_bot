@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>بحث: {{ q }} — {{ store_name }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='paper.css') }}">
+</head>
+<body class="paper-page">
+{% from "_paper.html" import toolbar %}
+{{ toolbar(user) }}
+<div class="paper-wrap">
+  <div class="sheet-panel">
+    <h2>نتائج البحث عن «{{ q }}»</h2>
+    {% if matches %}
+    <table>
+      <tr><th>الاسم</th><th>العمر</th><th>العمل</th><th>آخر استمارة</th><th class="num">الجلسات</th><th></th></tr>
+      {% for p in matches %}{% set c = p.cards[0] if p.cards else none %}
+      <tr>
+        <td><b>{{ p.name }}</b></td>
+        <td>{{ p.age or '—' }}</td>
+        <td>{{ p.occupation or '—' }}</td>
+        <td>{{ c.day.strftime('%Y-%m-%d') if c else '—' }}</td>
+        <td class="num">{{ (c.completed ~ ' / ' ~ c.sessions_count) if c else '—' }}</td>
+        <td style="white-space:nowrap">
+          {% if c %}<a class="btn small" href="{{ url_for('card_view', card_id=c.id) }}">فتح الاستمارة</a>{% endif %}
+          <a class="btn secondary small" href="{{ url_for('card_new', patient_id=p.id) }}">استمارة جديدة</a>
+        </td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% else %}
+    <p class="muted">ما أكو مراجع بهذا الاسم.</p>
+    {% endif %}
+    <div class="actions" style="margin-top:14px">
+      <a class="btn" href="{{ url_for('card_new', name=q) }}">+ مراجع جديد باسم «{{ q }}»</a>
+    </div>
+  </div>
+</div>
+</body>
+</html>

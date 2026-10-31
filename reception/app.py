@@ -114,6 +114,8 @@ _NEW_COLUMNS = {
         "sessions": "INTEGER NOT NULL DEFAULT 0",
     },
     "employees": {"is_therapist": "BOOLEAN NOT NULL DEFAULT 0"},
+    "patients": {"occupation": "VARCHAR(120) NOT NULL DEFAULT ''"},
+    "visits": {"card_id": "INTEGER REFERENCES treatment_cards(id)"},
 }
 
 
@@ -243,7 +245,7 @@ def login():
             session.permanent = True
             session["uid"] = user.id
             nxt = request.args.get("next", "")
-            return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("dashboard"))
+            return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("home"))
         flash("اسم المستخدم أو كلمة السر غلط.", "error")
     return render_template("login.html")
 
@@ -257,6 +259,13 @@ def logout():
 # ---------------------------------------------------------------- الرئيسية
 
 @app.route("/")
+@login_required
+def home():
+    """الشاشة الرئيسية للرسبشن: استمارة المراجع."""
+    return redirect(url_for("card_new"))
+
+
+@app.route("/summary")
 @login_required
 def dashboard():
     today = date.today()
@@ -874,6 +883,6 @@ def user_delete(user_id: int):
     return redirect(url_for("users"))
 
 
-from . import clinic  # noqa: E402,F401  (صفحات المرضى والمواعيد والخدمات)
+from . import cards, clinic  # noqa: E402,F401  (استمارة المراجع، المرضى، المواعيد، الخدمات)
 
 init_db()
