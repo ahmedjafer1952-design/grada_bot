@@ -634,8 +634,19 @@ def income_report():
     ]
     month_totals = monthly[first.month]
     active_days = sum(1 for r in daily_rows if r["customers"])
+
+    # جدول المراجعين: للشهر كله، أو ليوم واحد إذا انضغط على يوم
+    picked = _date(request.args.get("day"))
+    if picked and (picked.year, picked.month) != (first.year, first.month):
+        picked = None
+    period_start = datetime.combine(picked or first, datetime.min.time())
+    period_end = period_start + timedelta(days=1) if picked else datetime(
+        first.year + (first.month == 12), first.month % 12 + 1, 1
+    )
     return render_template(
         "income_report.html",
+        picked=picked,
+        patient_rows=_patient_money_rows(period_start, period_end),
         month=first.strftime("%Y-%m"),
         year=first.year,
         daily_rows=list(reversed(daily_rows)),
@@ -646,6 +657,44 @@ def income_report():
         avg_collected=round(month_totals["collected"] / len(daily_rows)) if daily_rows else 0,
         max_collected=max((r["collected"] for r in daily_rows), default=0),
     )
+
+
+def _patient_money_rows(start: datetime, end: datetime) -> list[dict]:
+    """كل مراجع دفع أو أخذ جلسة بالفترة: شكد دفع بالفترة، جلساته، المدفوع الكلي، والمتبقي عليه."""
+    payments = db.scalars(select(Payment).where(Payment.paid_at >= start, Payment.paid_at < end)).all()
+    visits = db.scalars(select(Visit).where(Visit.at >= start, Visit.at < end)).all()
+    paid_in_period: dict = {}
+    for pay in payments:
+        inv = pay.invoice
+        key = ("p", inv.patient_id) if inv.patient_id else ("i", inv.id)
+        paid_in_period[key] = paid_in_period.get(key, 0) + pay.amount
+    keys = set(paid_in_period) | {("p", v.patient_id) for v in visits}
+
+    rows = []
+    for kind, ident in keys:
+        if kind == "p":
+            p = db.get(Patient, ident)
+            if p is None:
+                continue
+            cards = p.cards
+            rows.append({
+                "name": p.name,
+                "patient": p,
+                "card": cards[0] if cards else None,
+                "paid_period": paid_in_period.get((kind, ident), 0),
+                "sessions_total": sum(c.sessions_count for c in cards) if cards else p.sessions_bought,
+                "sessions_done": sum(c.completed for c in cards) if cards else p.sessions_used,
+                "paid_total": sum(min(i.paid, i.total) for i in p.invoices),
+                "remaining": sum(i.remaining for i in p.invoices),
+            })
+        else:
+            inv = db.get(Invoice, ident)
+            rows.append({
+                "name": inv.customer_name, "patient": None, "card": None,
+                "paid_period": paid_in_period[(kind, ident)], "sessions_total": 0, "sessions_done": 0,
+                "paid_total": min(inv.paid, inv.total), "remaining": inv.remaining,
+            })
+    return sorted(rows, key=lambda r: (-r["paid_period"], r["name"]))
 
 
 @app.route("/reports/customers")

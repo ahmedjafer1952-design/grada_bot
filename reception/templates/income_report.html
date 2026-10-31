@@ -27,7 +27,7 @@
     <tr><th>اليوم</th><th class="num">المراجعين</th><th class="num">الجلسات</th><th class="num">الدخل</th><th class="num">الفواتير</th><th class="num">الصافي</th><th style="width:18%"></th></tr>
     {% for r in daily_rows %}
     <tr>
-      <td>{{ days[r.day.weekday()] }} {{ r.day.strftime('%d/%m') }}</td>
+      <td><a href="{{ url_for('income_report', month=month, day=r.day.isoformat()) }}#patients" title="شوف مراجعين هذا اليوم">{{ days[r.day.weekday()] }} {{ r.day.strftime('%d/%m') }}</a></td>
       <td class="num">{{ r.customers }}</td>
       <td class="num">{{ r.sessions }}</td>
       <td class="num">{{ r.collected|money }}</td>
@@ -52,6 +52,46 @@
       <th></th>
     </tr>
   </table>
+</div>
+
+<div class="card table-wrap" id="patients">
+  <div class="page-head" style="margin-bottom:8px">
+    <h2 style="margin:0">المراجعين — {{ (days[picked.weekday()] ~ ' ' ~ picked.strftime('%d/%m')) if picked else 'كل الشهر' }}</h2>
+    {% if picked %}<a href="{{ url_for('income_report', month=month) }}#patients">كل الشهر ←</a>{% else %}<span class="muted">اضغط على أي يوم بالجدول فوق حتى تشوف مراجعينه</span>{% endif %}
+  </div>
+  {% if patient_rows %}
+  <table>
+    <tr>
+      <th>المريض</th>
+      <th class="num">دفع {{ 'بهذا اليوم' if picked else 'بهذا الشهر' }}</th>
+      <th class="num">الجلسات (المكتملة / الكلية)</th>
+      <th class="num">مجموع اللي دافعه</th>
+      <th class="num">المتبقي عليه</th>
+    </tr>
+    {% for r in patient_rows %}
+    <tr>
+      <td>
+        {% if r.card and user.can('card') %}<a href="{{ url_for('card_view', card_id=r.card.id) }}">{{ r.name }}</a>
+        {% elif r.patient and user.can('patients') %}<a href="{{ url_for('patient_view', patient_id=r.patient.id) }}">{{ r.name }}</a>
+        {% else %}{{ r.name }}{% endif %}
+      </td>
+      <td class="num"><b>{{ r.paid_period|money }}</b></td>
+      <td class="num">{{ r.sessions_done }} / {{ r.sessions_total }}</td>
+      <td class="num">{{ r.paid_total|money }}</td>
+      <td class="num">{% if r.remaining %}<span class="badge red">{{ r.remaining|money }}</span>{% else %}<span class="badge green">مدفوع كامل</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    <tr>
+      <th>المجموع ({{ patient_rows|length }} مراجع)</th>
+      <th class="num">{{ patient_rows|sum(attribute='paid_period')|money }}</th>
+      <th class="num">{{ patient_rows|sum(attribute='sessions_done') }} / {{ patient_rows|sum(attribute='sessions_total') }}</th>
+      <th class="num">{{ patient_rows|sum(attribute='paid_total')|money }}</th>
+      <th class="num">{{ patient_rows|sum(attribute='remaining')|money }}</th>
+    </tr>
+  </table>
+  {% else %}
+  <p class="muted">ما أكو مراجعين دفعوا أو أخذوا جلسات بهاي الفترة.</p>
+  {% endif %}
 </div>
 
 <div class="card table-wrap">
