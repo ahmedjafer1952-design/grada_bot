@@ -24,8 +24,10 @@
         {% else %}<span class="badge gray">انصرف</span>{% endif %}
         {% if r and r.source == 'manual' %}<div class="muted">يدوي</div>{% endif %}
       </td>
-      <td>{{ r.check_in|hm if r else '—' }}</td>
-      <td>{{ r.check_out|hm if r else '—' }}</td>
+      <td>{% if r and r.photo_in %}<a href="{{ url_for('attendance_photo', name=r.photo_in) }}" target="_blank"><img class="att-photo" src="{{ url_for('attendance_photo', name=r.photo_in) }}" alt="" loading="lazy"></a> {% endif %}{{ r.check_in|hm if r else '—' }}
+        {% if r and r.check_in and not r.photo_in and r.source == 'pin' %}<div class="muted">بدون صورة</div>{% endif %}</td>
+      <td>{% if r and r.photo_out %}<a href="{{ url_for('attendance_photo', name=r.photo_out) }}" target="_blank"><img class="att-photo" src="{{ url_for('attendance_photo', name=r.photo_out) }}" alt="" loading="lazy"></a> {% endif %}{{ r.check_out|hm if r else '—' }}
+        {% if r and r.check_out and not r.photo_out and r.source == 'pin' %}<div class="muted">بدون صورة</div>{% endif %}</td>
       <td class="num">{{ r.hours if r and r.check_out else '—' }}</td>
       {% if user.is_admin %}
       <td>

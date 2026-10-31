@@ -5,6 +5,7 @@
 التشغيل:  python -m reception   (من مجلد grada_bot)
 ثم افتح المتصفح على  http://localhost:5000
 """
+import base64
 import calendar
 import os
 import secrets
@@ -16,6 +17,7 @@ from dotenv import load_dotenv
 from flask import (
     Flask,
     abort,
+    send_from_directory,
     flash,
     g,
     redirect,
@@ -49,6 +51,8 @@ load_dotenv(BASE_DIR / ".env")
 
 DATA_DIR = BASE_DIR / "data"
 DATA_DIR.mkdir(exist_ok=True)
+PHOTO_DIR = DATA_DIR / "attendance_photos"
+PHOTO_DIR.mkdir(exist_ok=True)
 
 DATABASE_URL = os.getenv("RECEPTION_DATABASE_URL", f"sqlite:///{DATA_DIR / 'reception.db'}")
 STORE_NAME = os.getenv("RECEPTION_STORE_NAME", "مركز الأمير للطب البديل")
@@ -83,6 +87,7 @@ db = scoped_session(sessionmaker(bind=engine, expire_on_commit=False, future=Tru
 app = Flask(__name__)
 app.secret_key = _secret_key()
 app.permanent_session_lifetime = timedelta(hours=12)
+app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 * 1024
 
 
 def init_db() -> None:
@@ -124,6 +129,10 @@ _NEW_COLUMNS = {
     "patients": {"occupation": "VARCHAR(120) NOT NULL DEFAULT ''"},
     "visits": {"card_id": "INTEGER REFERENCES treatment_cards(id)"},
     "users": {"permissions": "TEXT"},
+    "attendance": {
+        "photo_in": "VARCHAR(80) NOT NULL DEFAULT ''",
+        "photo_out": "VARCHAR(80) NOT NULL DEFAULT ''",
+    },
 }
 
 
@@ -823,18 +832,41 @@ def employee_toggle(emp_id: int):
 
 # ---------------------------------------------------------------- الحضور
 
-def _punch(emp: Employee, source: str) -> str:
+MAX_PHOTO_BYTES = 2 * 1024 * 1024
+
+
+def _save_photo(data_url: str, emp: Employee, now: datetime, kind: str) -> str:
+    """يحفظ صورة السيلفي (data URL بصيغة JPEG من المتصفح) ويرجع اسم الملف، أو فارغ إذا ما أكو صورة صالحة."""
+    prefix = "data:image/jpeg;base64,"
+    if not data_url.startswith(prefix):
+        return ""
+    try:
+        raw = base64.b64decode(data_url[len(prefix):], validate=True)
+    except ValueError:
+        return ""
+    if not raw.startswith(b"\xff\xd8") or len(raw) > MAX_PHOTO_BYTES:
+        return ""
+    name = f"{now:%Y%m%d-%H%M%S}-{emp.id}-{kind}-{secrets.token_hex(3)}.jpg"
+    (PHOTO_DIR / name).write_bytes(raw)
+    return name
+
+
+def _punch(emp: Employee, source: str, photo: str = "") -> str:
     """يسجّل حضور إذا ما مسجّل اليوم، وإلا يسجّل انصراف. يرجع رسالة للعرض."""
     now = datetime.now().replace(microsecond=0)
     rec = db.scalar(select(Attendance).where(Attendance.employee_id == emp.id, Attendance.day == now.date()))
     if rec is None:
-        db.add(Attendance(employee_id=emp.id, day=now.date(), check_in=now, source=source))
+        db.add(Attendance(
+            employee_id=emp.id, day=now.date(), check_in=now, source=source,
+            photo_in=_save_photo(photo, emp, now, "in"),
+        ))
         db.commit()
         return f"أهلاً {emp.name} 👋 تم تسجيل حضورك الساعة {hm(now)}"
     if rec.check_out is None:
         if (now - rec.check_in).total_seconds() < 60:
             return f"{emp.name}، حضورك مسجّل من شوية. لتسجيل الانصراف انتظر دقيقة."
         rec.check_out = now
+        rec.photo_out = _save_photo(photo, emp, now, "out")
         db.commit()
         return f"مع السلامة {emp.name} 👋 تم تسجيل انصرافك الساعة {hm(now)} ({rec.hours} ساعة)"
     return f"{emp.name}، حضورك وانصرافك لليوم مسجّلين من قبل."
@@ -842,7 +874,7 @@ def _punch(emp: Employee, source: str) -> str:
 
 @app.route("/checkin", methods=["GET", "POST"])
 def checkin():
-    """شاشة تسجيل الحضور بالرمز السري — تنفتح على حاسبة الرسبشن بدون تسجيل دخول."""
+    """شاشة الحضور بالرمز السري + صورة سيلفي — تنفتح على تلفون الحضور بدون تسجيل دخول."""
     message, ok = None, False
     if request.method == "POST":
         pin = request.form.get("pin", "").strip()
@@ -853,10 +885,17 @@ def checkin():
                 None,
             )
         if emp:
-            message, ok = _punch(emp, "pin"), True
+            message, ok = _punch(emp, "pin", request.form.get("photo", "")), True
         else:
             message = "الرمز غلط، حاول مرة ثانية."
     return render_template("checkin.html", message=message, ok=ok, now=datetime.now())
+
+
+@app.route("/attendance/photo/<name>")
+@require("attendance")
+def attendance_photo(name: str):
+    # send_from_directory يرفض أي مسار يطلع برّه مجلد الصور
+    return send_from_directory(PHOTO_DIR, name, mimetype="image/jpeg", max_age=86400)
 
 
 @app.route("/attendance")

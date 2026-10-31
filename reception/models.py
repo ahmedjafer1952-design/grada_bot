@@ -109,6 +109,9 @@ class Attendance(Base):
     check_out: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # pin = سجّل برمزه، manual = سجّله المدير، device = من جهاز بصمة
     source: Mapped[str] = mapped_column(String(20), default="pin")
+    # صورة السيلفي لحظة الحضور والانصراف (اسم الملف داخل data/attendance_photos)
+    photo_in: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    photo_out: Mapped[str] = mapped_column(String(80), default="", server_default="")
 
     employee: Mapped[Employee] = relationship(back_populates="attendance")
 

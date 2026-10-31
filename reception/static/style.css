@@ -236,3 +236,13 @@ textarea { min-height: 70px; }
 .perm:hover { background: #f3f5fa; }
 .perm input { width: auto; margin: 0; }
 .perm-admin { background: #f6f8fd; }
+
+/* شاشة الحضور على التلفون */
+.kiosk .center-page { padding: 12px; align-items: flex-start; }
+.kiosk .clock { font-size: 38px; margin: 4px 0; }
+.kiosk .keypad button { padding: 16px 0; font-size: 24px; touch-action: manipulation; }
+.selfie { position: relative; width: 140px; margin: 0 auto 12px; }
+.selfie video { width: 140px; height: 140px; object-fit: cover; border-radius: 50%; transform: scaleX(-1); border: 3px solid rgba(255,255,255,.85); background: #000; }
+.selfie-note { font-size: 12px; color: #c9d4f0; margin-top: 4px; }
+.att-photo { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; vertical-align: middle; border: 2px solid var(--border); }
+.att-photo:hover { transform: scale(3); position: relative; z-index: 5; transition: transform .15s; }
