@@ -20,8 +20,8 @@ from .app import PHOTO_DIR, db
 log = logging.getLogger("reception.bot")
 
 TOKEN = os.getenv("RECEPTION_BOT_TOKEN", "").strip()
-REPORT_TIME = os.getenv("RECEPTION_REPORT_TIME", "22:00")  # التقرير اليومي للمدير
-LATE_TIME = os.getenv("RECEPTION_LATE_TIME", "09:30")  # تنبيه الموظفين اللي ما سجّلوا
+REPORT_TIME = os.getenv("RECEPTION_REPORT_TIME", "22:30")  # التقرير اليومي للمدير (بعد ما يخلص الدوام)
+LATE_TIME = os.getenv("RECEPTION_LATE_TIME", "14:30")  # تنبيه الموظفين اللي ما سجّلوا
 # أيام العطلة (0 = الاثنين ... 4 = الجمعة)، ما يطلع بيها تنبيه غياب
 OFF_DAYS = {int(d) for d in os.getenv("RECEPTION_OFF_DAYS", "4").split(",") if d.strip().isdigit()}
 SELFIE_SECONDS = 120
@@ -150,9 +150,10 @@ async def _tick(app: Application) -> None:
         verb = "حضر" if kind == "in" else "انصرف"
         icon = "🟢" if kind == "in" else "🏁"
         source = {"telegram": "بالتليكرام", "pin": "بشاشة الحضور", "manual": "يدوي"}.get(rec.source, "")
+        note = core.timing_note(at, kind)
         await _send_admins(
             app,
-            f"{icon} <b>{rec.employee.name}</b> {verb} الساعة {core._hm(at)} {source}",
+            f"{icon} <b>{rec.employee.name}</b> {verb} الساعة {core._hm(at)} {source}" + (f"\n⚠️ {note}" if note else ""),
             rec.photo_in if kind == "in" else rec.photo_out,
         )
         since = max(since, at)

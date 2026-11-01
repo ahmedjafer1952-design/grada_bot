@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import hmac
+import os
 import secrets
 import time
 from datetime import date, datetime, timedelta
@@ -14,6 +15,12 @@ from .models import Attendance, Employee, LinkToken, Setting, TreatmentCard, Use
 # الكود يتغيّر كل 30 ثانية، ونقبل الحالي والسابق (يعني يبقى صالح لحد دقيقة)
 CODE_SECONDS = 30
 LINK_HOURS = 24
+
+# أوقات الدوام (من .env)، حتى نحسب التأخير والخروج قبل الوقت
+SHIFT_START = os.getenv("RECEPTION_SHIFT_START", "14:00")
+SHIFT_END = os.getenv("RECEPTION_SHIFT_END", "22:00")
+# دقائق سماح قبل ما ينحسب تأخير
+GRACE_MINUTES = int(os.getenv("RECEPTION_GRACE_MINUTES", "10") or 0)
 
 
 # ---------------------------------------------------------------- إعدادات
@@ -155,6 +162,24 @@ def month_report(today: date) -> str:
     )
 
 
+def _at(day: date, hhmm: str) -> datetime:
+    h, m = (int(x) for x in hhmm.split(":"))
+    return datetime.combine(day, datetime.min.time()).replace(hour=h, minute=m)
+
+
+def _minutes(n: int) -> str:
+    return f"{n} دقيقة" if n < 60 else f"{n // 60} ساعة و{n % 60} دقيقة" if n % 60 else f"{n // 60} ساعة"
+
+
+def timing_note(at: datetime, kind: str) -> str:
+    """«متأخر 25 دقيقة» للحضور بعد بداية الدوام، و«طلع قبل الوقت بـ 40 دقيقة» للانصراف المبكر."""
+    if kind == "in":
+        late = int((at - _at(at.date(), SHIFT_START)).total_seconds() // 60)
+        return f"متأخر {_minutes(late)}" if late > GRACE_MINUTES else ""
+    early = int((_at(at.date(), SHIFT_END) - at).total_seconds() // 60)
+    return f"طلع قبل الوقت بـ {_minutes(early)}" if early > GRACE_MINUTES else ""
+
+
 def _hm(t: datetime | None) -> str:
     return t.strftime("%I:%M").lstrip("0") + (" ص" if t.hour < 12 else " م") if t else "—"
 
@@ -162,15 +187,18 @@ def _hm(t: datetime | None) -> str:
 def attendance_report(day: date) -> str:
     emps = db.scalars(select(Employee).where(Employee.active.is_(True)).order_by(Employee.name)).all()
     recs = {r.employee_id: r for r in db.scalars(select(Attendance).where(Attendance.day == day))}
-    lines = [f"🧑‍⚕️ <b>حضور {day:%Y/%m/%d}</b>\n"]
+    lines = [f"🧑‍⚕️ <b>حضور {day:%Y/%m/%d}</b> — الدوام {SHIFT_START} لحد {SHIFT_END}\n"]
     for e in emps:
         r = recs.get(e.id)
         if r is None or r.check_in is None:
             lines.append(f"❌ {e.name} — غايب")
-        elif r.check_out is None:
-            lines.append(f"✅ {e.name} — حضر {_hm(r.check_in)}")
+            continue
+        notes = [n for n in (timing_note(r.check_in, "in"), timing_note(r.check_out, "out") if r.check_out else "") if n]
+        tail = f" ⚠️ {'، '.join(notes)}" if notes else ""
+        if r.check_out is None:
+            lines.append(f"✅ {e.name} — حضر {_hm(r.check_in)}، ما سجّل انصراف{tail}")
         else:
-            lines.append(f"🏁 {e.name} — {_hm(r.check_in)} ← {_hm(r.check_out)} ({r.hours} ساعة)")
+            lines.append(f"🏁 {e.name} — {_hm(r.check_in)} ← {_hm(r.check_out)} ({r.hours} ساعة){tail}")
     return "\n".join(lines) if emps else "ما أكو موظفين."
 
 
