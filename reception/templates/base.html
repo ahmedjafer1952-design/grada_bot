@@ -27,7 +27,7 @@
     <a href="{{ url_for(endpoint) }}" class="{{ 'active' if ep.startswith(prefix) }}">{{ label }}</a>
     {% endfor %}
     {% if user.is_admin %}<a href="{{ url_for('users') }}" class="{{ 'active' if ep.startswith('user') }}">المستخدمين والصلاحيات</a>{% endif %}
-    <a href="{{ url_for('checkin') }}" target="_blank">شاشة الحضور ↗</a>
+    <a href="{{ url_for('attendance_qr') }}" target="_blank">شاشة الحضور ↗</a>
   </nav>
   <div class="who">{{ user.username }} <a href="{{ url_for('logout') }}">خروج</a></div>
 </header>

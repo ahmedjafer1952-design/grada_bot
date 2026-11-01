@@ -47,6 +47,8 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(20), default="reception")
     # الصلاحيات مفصولة بفاصلة (المدير عنده كلشي بدون ما تنكتب)
     permissions: Mapped[str | None] = mapped_column(Text, nullable=True, default="")
+    # تليكرام المدير: توصله التقارير والإشعارات من بوت المركز
+    telegram_id: Mapped[str] = mapped_column(String(32), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
     def set_password(self, password: str) -> None:
@@ -83,6 +85,8 @@ class Employee(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     # المعالج يطلع باختيارات المواعيد والجلسات
     is_therapist: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # حساب التليكرام المربوط (حتى يسجّل حضوره من بوت المركز)
+    telegram_id: Mapped[str] = mapped_column(String(32), default="", server_default="")
     notes: Mapped[str] = mapped_column(Text, default="")
 
     attendance: Mapped[list["Attendance"]] = relationship(
@@ -363,3 +367,23 @@ class Expense(Base):
     amount: Mapped[int] = mapped_column(Integer, default=0)
     created_by: Mapped[str] = mapped_column(String(50), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
+class Setting(Base):
+    """قيم عامة صغيرة يتشاركها النظام والبوت (اسم البوت، آخر إشعار انرسل...)."""
+
+    __tablename__ = "settings"
+
+    key: Mapped[str] = mapped_column(String(50), primary_key=True)
+    value: Mapped[str] = mapped_column(Text, default="")
+
+
+class LinkToken(Base):
+    """رابط ربط تليكرام لمرة وحدة: kind = employee أو admin."""
+
+    __tablename__ = "link_tokens"
+
+    token: Mapped[str] = mapped_column(String(40), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    target_id: Mapped[int] = mapped_column(Integer)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)

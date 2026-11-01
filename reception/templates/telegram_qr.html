@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>كود الحضور — {{ store_name }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    .qr-box { background: #fff; border-radius: 22px; padding: 22px; width: min(420px, 86vw); margin: 0 auto; box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+    .qr-box img { width: 100%; height: auto; display: block; }
+    .timer { height: 6px; background: #e8ebf3; border-radius: 3px; overflow: hidden; margin-top: 14px; }
+    .timer i { display: block; height: 100%; background: linear-gradient(90deg, var(--c-cupping), var(--c-massage), var(--c-electro), var(--c-acu), var(--c-chiro)); transition: width 1s linear; }
+    .qr-steps { color: #dbe3f7; font-size: 17px; line-height: 2; margin-top: 18px; }
+  </style>
+</head>
+{% from "_logo.html" import logo %}
+<body class="brand-bg">
+<div class="center-page" style="padding:20px">
+  <div style="text-align:center;width:100%">
+    <div style="margin-bottom:6px">{{ logo(46) }}</div>
+    <div class="clock" id="clock" style="margin:2px 0 16px"></div>
+    {% if ready %}
+    <div class="qr-box">
+      <img id="qr" src="{{ url_for('attendance_qr_svg') }}" alt="كود الحضور">
+      <div class="timer"><i id="bar" style="width:100%"></i></div>
+    </div>
+    <div class="qr-steps">
+      📱 صوّر الكود بكاميرا تلفونك ← ينفتح بوت المركز ← 📸 دز سيلفي<br>
+      <span class="muted">الكود يتغيّر كل 30 ثانية</span>
+    </div>
+    {% else %}
+    <div class="result bad" style="max-width:520px;margin:0 auto">بوت التليكرام مو شغّال بعد. شغّله من run_reception.bat بعد ما تحط RECEPTION_BOT_TOKEN بملف .env.</div>
+    {% endif %}
+    <p style="margin-top:18px"><a href="{{ url_for('checkin') }}">تسجيل بالرمز السري بدل الكود ←</a></p>
+  </div>
+</div>
+<script>
+(function () {
+  const clock = document.getElementById('clock');
+  const tickClock = () => { clock.textContent = new Date().toLocaleTimeString('en-GB'); };
+  tickClock(); setInterval(tickClock, 1000);
+  const img = document.getElementById('qr');
+  if (!img) return;
+  const bar = document.getElementById('bar');
+  let left = 30;
+  // نجيب الكود الجديد أول ما يتغيّر، والشريط يبين كم باقي
+  async function refresh() {
+    try {
+      const r = await fetch('{{ url_for("attendance_qr_svg") }}?t=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) return;
+      left = parseInt(r.headers.get('X-Seconds-Left') || '30', 10);
+      img.src = URL.createObjectURL(await r.blob());
+    } catch (e) {}
+  }
+  setInterval(() => {
+    left -= 1;
+    bar.style.width = Math.max(left, 0) / 30 * 100 + '%';
+    if (left <= 0) refresh();
+  }, 1000);
+  refresh();
+})();
+</script>
+</body>
+</html>

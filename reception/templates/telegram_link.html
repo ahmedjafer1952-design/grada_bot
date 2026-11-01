@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="card" style="max-width:560px;margin:20px auto;text-align:center">
+  <h1>{{ title }}</h1>
+  <p>خلّي <b>{{ who }}</b> يصوّر هذا الكود بكاميرا تلفونه، أو دزله الرابط، ويضغط <b>Start</b> بالبوت.</p>
+  <div style="width:260px;margin:12px auto">{{ svg|safe }}</div>
+  <p><input value="{{ link }}" readonly dir="ltr" onclick="this.select()" style="text-align:center"></p>
+  <p class="muted">الرابط يشتغل مرة وحدة، ويخلص بعد 24 ساعة.</p>
+  <a class="btn secondary" href="{{ back }}">رجوع</a>
+</div>
+{% endblock %}

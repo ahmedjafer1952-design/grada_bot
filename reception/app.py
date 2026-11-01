@@ -125,10 +125,13 @@ _NEW_COLUMNS = {
         "service_id": "INTEGER REFERENCES services(id)",
         "sessions": "INTEGER NOT NULL DEFAULT 0",
     },
-    "employees": {"is_therapist": "BOOLEAN NOT NULL DEFAULT 0"},
+    "employees": {
+        "is_therapist": "BOOLEAN NOT NULL DEFAULT 0",
+        "telegram_id": "VARCHAR(32) NOT NULL DEFAULT ''",
+    },
     "patients": {"occupation": "VARCHAR(120) NOT NULL DEFAULT ''"},
     "visits": {"card_id": "INTEGER REFERENCES treatment_cards(id)"},
-    "users": {"permissions": "TEXT"},
+    "users": {"permissions": "TEXT", "telegram_id": "VARCHAR(32) NOT NULL DEFAULT ''"},
     "attendance": {
         "photo_in": "VARCHAR(80) NOT NULL DEFAULT ''",
         "photo_out": "VARCHAR(80) NOT NULL DEFAULT ''",
@@ -835,23 +838,25 @@ def employee_toggle(emp_id: int):
 MAX_PHOTO_BYTES = 2 * 1024 * 1024
 
 
-def _save_photo(data_url: str, emp: Employee, now: datetime, kind: str) -> str:
-    """يحفظ صورة السيلفي (data URL بصيغة JPEG من المتصفح) ويرجع اسم الملف، أو فارغ إذا ما أكو صورة صالحة."""
-    prefix = "data:image/jpeg;base64,"
-    if not data_url.startswith(prefix):
-        return ""
-    try:
-        raw = base64.b64decode(data_url[len(prefix):], validate=True)
-    except ValueError:
-        return ""
-    if not raw.startswith(b"\xff\xd8") or len(raw) > MAX_PHOTO_BYTES:
+def _save_photo(photo: str | bytes, emp: Employee, now: datetime, kind: str) -> str:
+    """يحفظ صورة السيلفي ويرجع اسم الملف، أو فارغ إذا ما أكو صورة صالحة.
+    photo = data URL بصيغة JPEG (من المتصفح) أو bytes الصورة نفسها (من بوت التليكرام)."""
+    if isinstance(photo, str):
+        prefix = "data:image/jpeg;base64,"
+        if not photo.startswith(prefix):
+            return ""
+        try:
+            photo = base64.b64decode(photo[len(prefix):], validate=True)
+        except ValueError:
+            return ""
+    if not photo.startswith(b"\xff\xd8") or len(photo) > MAX_PHOTO_BYTES:
         return ""
     name = f"{now:%Y%m%d-%H%M%S}-{emp.id}-{kind}-{secrets.token_hex(3)}.jpg"
-    (PHOTO_DIR / name).write_bytes(raw)
+    (PHOTO_DIR / name).write_bytes(photo)
     return name
 
 
-def _punch(emp: Employee, source: str, photo: str = "") -> str:
+def _punch(emp: Employee, source: str, photo: str | bytes = "") -> str:
     """يسجّل حضور إذا ما مسجّل اليوم، وإلا يسجّل انصراف. يرجع رسالة للعرض."""
     now = datetime.now().replace(microsecond=0)
     rec = db.scalar(select(Attendance).where(Attendance.employee_id == emp.id, Attendance.day == now.date()))
@@ -1043,6 +1048,6 @@ def user_delete(user_id: int):
     return redirect(url_for("users"))
 
 
-from . import cards, clinic, expenses  # noqa: E402,F401  (الاستمارة، المرضى، المواعيد، الخدمات، الصرفيات)
+from . import cards, clinic, expenses, telegram_web  # noqa: E402,F401  (الاستمارة، المرضى، المواعيد، الصرفيات، التليكرام)
 
 init_db()
