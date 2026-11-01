@@ -13,6 +13,7 @@ from datetime import date, datetime, timedelta
 
 from telegram import KeyboardButton, ReplyKeyboardMarkup, Update
 from telegram.constants import ParseMode
+from telegram.error import InvalidToken, NetworkError
 from telegram.ext import Application, CommandHandler, ContextTypes, MessageHandler, filters
 
 from . import telegram_core as core
@@ -22,6 +23,8 @@ from .pdf_report import report_for
 log = logging.getLogger("reception.bot")
 
 TOKEN = os.getenv("RECEPTION_BOT_TOKEN", "").strip()
+# إذا الإنترنت يسد api.telegram.org: بروكسي مثل socks5://IP:PORT أو http://IP:PORT
+PROXY = os.getenv("RECEPTION_BOT_PROXY", "").strip()
 REPORT_TIME = os.getenv("RECEPTION_REPORT_TIME", "22:30")  # التقرير اليومي للمدير (بعد ما يخلص الدوام)
 LATE_TIME = os.getenv("RECEPTION_LATE_TIME", "14:30")  # تنبيه الموظفين اللي ما سجّلوا
 # أيام العطلة (0 = الاثنين ... 4 = الجمعة)، ما يطلع بيها تنبيه غياب
@@ -209,10 +212,21 @@ async def _post_init(app: Application) -> None:
     db.remove()
     app.create_task(_loop(app))
     log.info("bot @%s ready", me.username)
+    print(f"✅ البوت @{me.username} متصل وشغّال")
 
 
-def build(token: str) -> Application:
-    app = Application.builder().token(token).post_init(_post_init).build()
+def build(token: str, proxy: str = "") -> Application:
+    builder = (
+        Application.builder()
+        .token(token)
+        .post_init(_post_init)
+        # إنترنت المركز ممكن يكون بطيء، فنعطي وقت أطول قبل ما نعتبره فشل
+        .connect_timeout(30).read_timeout(30).write_timeout(60)
+        .get_updates_connect_timeout(30).get_updates_read_timeout(40)
+    )
+    if proxy:
+        builder = builder.proxy(proxy).get_updates_proxy(proxy)
+    app = builder.build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(MessageHandler(filters.PHOTO, photo))
     app.add_handler(MessageHandler(filters.TEXT | filters.COMMAND, admin_text))
@@ -225,8 +239,17 @@ def main() -> None:
     if not TOKEN:
         print("ℹ️ ما أكو RECEPTION_BOT_TOKEN بملف .env، فالبوت ما يشتغل. شوف الدليل حتى تسوي البوت.")
         sys.exit(3)  # run_reception_bot.bat يفهم 3 = لا تعيد التشغيل
-    print("🤖 بوت المركز شغّال")
-    build(TOKEN).run_polling(allowed_updates=Update.ALL_TYPES)
+    print("🤖 بوت المركز يحاول يتصل بتليكرام" + (f" عن طريق البروكسي {PROXY.split('@')[-1]}" if PROXY else "") + "...")
+    try:
+        build(TOKEN, PROXY).run_polling(allowed_updates=Update.ALL_TYPES)
+    except InvalidToken:
+        print("❌ التوكن غلط. خذ التوكن الحالي من @BotFather وحطه بـ RECEPTION_BOT_TOKEN بملف .env")
+        sys.exit(3)
+    except NetworkError as err:
+        print(f"❌ ما كدرت أوصل لتليكرام ({err}).")
+        print("   الإنترنت هنا يسد api.telegram.org. شغّل VPN، أو حط بروكسي بـ RECEPTION_BOT_PROXY بملف .env")
+        print("   (النظام يبقى شغّال عادي، والبوت يحاول مرة ثانية بعد 10 ثواني.)")
+        sys.exit(1)
 
 
 if __name__ == "__main__":
