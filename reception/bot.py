@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 
 from telegram import KeyboardButton, ReplyKeyboardMarkup, Update
 from telegram.constants import ParseMode
-from telegram.error import InvalidToken, NetworkError
+from telegram.error import Conflict, InvalidToken, NetworkError
 from telegram.ext import Application, CommandHandler, ContextTypes, MessageHandler, filters
 
 from . import telegram_core as core
@@ -210,9 +210,29 @@ async def _post_init(app: Application) -> None:
         if now.strftime("%H:%M") >= at and not core.get_setting(key):
             core.set_setting(key, now.date().isoformat())
     db.remove()
-    app.create_task(_loop(app))
+    # نحتفظ بالمهمة حتى ما تنمسح، ونشغّلها بنفس الـ loop (post_init يشتغل داخله)
+    app.bot_data["loop_task"] = asyncio.get_running_loop().create_task(_loop(app))
     log.info("bot @%s ready", me.username)
     print(f"✅ البوت @{me.username} متصل وشغّال")
+
+
+_last_notice: dict[str, datetime] = {}
+
+
+async def _on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """أخطاء الاتصال تطلع سطر واحد مفهوم (مرة كل دقيقة) بدل صفحة أخطاء."""
+    err = context.error
+    if isinstance(err, Conflict):
+        key, text = "conflict", "⚠️ البوت شغّال بمكان ثاني بنفس الوقت (نافذة ثانية أو حاسبة ثانية). خلّي نسخة وحدة بس."
+    elif isinstance(err, NetworkError):
+        key, text = "network", f"⚠️ انقطع الاتصال بتليكرام ({err}). البوت يرجع يحاول لحاله. (تأكد إن الـ VPN شغّال)"
+    else:
+        log.error("خطأ بالبوت", exc_info=err)
+        return
+    now = datetime.now()
+    if key not in _last_notice or now - _last_notice[key] > timedelta(minutes=1):
+        _last_notice[key] = now
+        print(f"{now:%H:%M:%S} {text}")
 
 
 def build(token: str, proxy: str = "") -> Application:
@@ -230,6 +250,7 @@ def build(token: str, proxy: str = "") -> Application:
     app.add_handler(CommandHandler("start", start))
     app.add_handler(MessageHandler(filters.PHOTO, photo))
     app.add_handler(MessageHandler(filters.TEXT | filters.COMMAND, admin_text))
+    app.add_error_handler(_on_error)
     return app
 
 
