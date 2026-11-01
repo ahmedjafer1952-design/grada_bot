@@ -8,6 +8,8 @@
   <h1>الدخل والصافي — {{ months[(month[5:]|int) - 1] }} {{ year }}</h1>
   <form method="get" class="filters no-print">
     <input type="month" name="month" value="{{ month }}" onchange="this.form.submit()" style="width:auto">
+    <a class="btn small" href="{{ url_for('income_pdf', month=month) }}">📄 تقرير الشهر PDF</a>
+    {% if picked %}<a class="btn small" href="{{ url_for('income_pdf', day=picked.isoformat()) }}">📄 تقرير اليوم PDF</a>{% endif %}
     <button type="button" class="btn secondary small" onclick="window.print()">🖨 طباعة</button>
   </form>
 </div>

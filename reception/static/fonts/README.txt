@@ -11,6 +11,12 @@
      thmanyahsans-Bold.woff2
      thmanyahsans-Black.woff2
 
+   وحتى تقارير الـ PDF (اللي يدزها البوت) تطلع بخط ثمانية، انسخ هم ملفات otf
+   (من thmanyah typeface/thmanyahsans/otf/) لنفس هذا المجلد:
+     thmanyahsans-Regular.otf
+     thmanyahsans-Bold.otf
+   (إذا ما موجودة، التقارير تطلع بخط Tahoma.)
+
 2) أو نصّب الخط على الوندوز (دبل كلك على ملفات otf ← Install).
 
 النظام يستخدم الخط تلقائياً بأي طريقة منهن.

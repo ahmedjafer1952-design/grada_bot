@@ -1048,6 +1048,6 @@ def user_delete(user_id: int):
     return redirect(url_for("users"))
 
 
-from . import cards, clinic, expenses, telegram_web  # noqa: E402,F401  (الاستمارة، المرضى، المواعيد، الصرفيات، التليكرام)
+from . import cards, clinic, expenses, pdf_report, telegram_web  # noqa: E402,F401  (الاستمارة، المرضى، المواعيد، الصرفيات، تقرير PDF، التليكرام)
 
 init_db()

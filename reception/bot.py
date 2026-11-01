@@ -5,6 +5,7 @@
 يحتاج RECEPTION_BOT_TOKEN بملف .env
 """
 import asyncio
+import io
 import logging
 import os
 import sys
@@ -16,6 +17,7 @@ from telegram.ext import Application, CommandHandler, ContextTypes, MessageHandl
 
 from . import telegram_core as core
 from .app import PHOTO_DIR, db
+from .pdf_report import report_for
 
 log = logging.getLogger("reception.bot")
 
@@ -109,17 +111,22 @@ async def admin_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
             return
         text = update.effective_message.text or ""
         today = date.today()
+        pdf_kind = None
         if text in (BTN_TODAY, "/today", "الدخل"):
-            msg = core.day_report(today)
+            msg, pdf_kind = core.day_report(today), "today"
         elif text in (BTN_YESTERDAY, "/yesterday"):
-            msg = core.day_report(today - timedelta(days=1))
+            msg, pdf_kind = core.day_report(today - timedelta(days=1)), "yesterday"
         elif text in (BTN_MONTH, "/month"):
-            msg = core.month_report(today)
+            msg, pdf_kind = core.month_report(today), "month"
         elif text in (BTN_ATTENDANCE, "/attendance"):
             msg = core.attendance_report(today)
         else:
             msg = "اختار من الأزرار تحت 👇"
         await _reply(update, msg, reply_markup=ADMIN_KEYBOARD)
+        if pdf_kind:
+            # التقرير الكامل بملف PDF: المراجعين ودفعاتهم، والصرفيات بالتفصيل
+            data, filename, title = report_for(pdf_kind, today)
+            await update.effective_message.reply_document(io.BytesIO(data), filename=filename, caption=f"📄 {title}")
     finally:
         db.remove()
 
@@ -169,6 +176,12 @@ async def _tick(app: Application) -> None:
     if now.strftime("%H:%M") >= REPORT_TIME and core.get_setting("report_sent") != today.isoformat():
         core.set_setting("report_sent", today.isoformat())
         await _send_admins(app, core.day_report(today) + "\n\n" + core.attendance_report(today))
+        data, filename, title = report_for("today", today)
+        for chat_id in core.admin_chat_ids():
+            try:
+                await app.bot.send_document(chat_id, io.BytesIO(data), filename=filename, caption=f"📄 {title}")
+            except Exception:
+                log.exception("send report pdf to %s failed", chat_id)
 
 
 async def _loop(app: Application) -> None:
