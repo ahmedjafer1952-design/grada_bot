@@ -8,7 +8,7 @@ from flask import Response, abort, flash, g, redirect, render_template, request,
 
 from . import telegram_core as core
 from .app import admin_required, app, db, require
-from .models import Employee
+from .models import Employee, User
 
 
 def _qr_svg(data: str) -> str:
@@ -66,3 +66,19 @@ def admin_telegram():
         flash("تم فك ربط تليكرامك. ما راح توصلك تقارير.", "success")
         return redirect(url_for("users"))
     return _link_page("ربط تليكرامي (للتقارير)", g.user.username, "admin", g.user.id, url_for("users"))
+
+
+@app.route("/users/<int:user_id>/telegram", methods=["GET", "POST"])
+@admin_required
+def user_telegram(user_id: int):
+    """ربط تليكرام أي مدير (مو بس الحساب الحالي)، حتى توصل التقارير لكل المدراء."""
+    u = db.get(User, user_id) or abort(404)
+    if not u.is_admin:
+        flash("التقارير توصل للمدراء بس. خلّي الحساب مدير أول.", "error")
+        return redirect(url_for("users"))
+    if request.method == "POST":
+        u.telegram_id = ""
+        db.commit()
+        flash(f"تم فك ربط تليكرام {u.username}.", "success")
+        return redirect(url_for("users"))
+    return _link_page(f"ربط تليكرام {u.username} (للتقارير)", u.username, "admin", u.id, url_for("users"))

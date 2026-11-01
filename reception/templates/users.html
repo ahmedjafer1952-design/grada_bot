@@ -24,8 +24,21 @@
     <h2 style="margin:0">{{ u.username }}
       {% if u.is_admin %}<span class="badge green">مدير</span>{% else %}<span class="badge gray">مستخدم</span>{% endif %}
       {% if u.id == user.id %}<span class="muted">(حسابك)</span>{% endif %}
+      {% if u.is_admin %}
+        {% if u.telegram_id %}<span class="badge blue">تليكرام مربوط ✓</span>{% else %}<span class="badge gray">تليكرام مو مربوط</span>{% endif %}
+      {% endif %}
     </h2>
     <div class="actions" style="margin:0">
+      {% if u.is_admin %}
+        {% if u.telegram_id %}
+        <form class="inline" method="post" action="{{ url_for('user_telegram', user_id=u.id) }}" onsubmit="return confirm('فك ربط تليكرام {{ u.username }}؟ ما راح توصله تقارير.')">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <button class="btn secondary small">فك ربط التليكرام</button>
+        </form>
+        {% else %}
+        <a class="btn small" href="{{ url_for('user_telegram', user_id=u.id) }}">📲 رابط ربط التليكرام</a>
+        {% endif %}
+      {% endif %}
       <form method="post" action="{{ url_for('user_password', user_id=u.id) }}" class="filters" style="gap:6px">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">
         <input type="password" name="password" placeholder="كلمة سر جديدة" minlength="6" required style="width:170px">
