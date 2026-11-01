@@ -29,3 +29,6 @@ reception/static/fonts/*.woff2
 reception/static/fonts/*.woff
 reception/static/fonts/*.otf
 reception/static/fonts/*.ttf
+
+# مخرجات بناء ملف التنصيب
+installer/build/
