@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta
 from html import escape
 from pathlib import Path
 
-import fitz  # PyMuPDF
+import pymupdf as fitz
 from sqlalchemy import func, select
 
 from flask import Response, request
