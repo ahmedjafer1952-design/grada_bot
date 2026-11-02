@@ -38,6 +38,14 @@
 
       <header class="sheet-head">
         <div class="sheet-logo">{{ paper_logo() }}</div>
+        {# صورة المراجع: تنلقط بكاميرا البي سي، وتنطبع ويا الاستمارة #}
+        {% set new_photo = v.get('photo', '') if (v.get('photo') or '').startswith('data:image/jpeg') else '' %}
+        {% set photo_src = new_photo or (url_for('patient_photo', name=patient.photo) if patient and patient.photo else '') %}
+        <button type="button" class="sheet-photo {{ 'has' if photo_src }}" id="photo-frame" title="اضغط لتصوير المراجع">
+          <img id="photo-img" src="{{ photo_src }}" alt="صورة المراجع" {{ 'hidden' if not photo_src }}>
+          <span class="photo-empty">📸<br>صورة<br>المراجع</span>
+        </button>
+        <input type="hidden" name="photo" id="photo" value="{{ new_photo }}">
         <div class="sheet-title">
           <div><span style="color:var(--p-red)">سلسلة</span> <span style="color:var(--p-orange)">الأمير</span></div>
           <div><span style="color:var(--p-purple)">للطب</span> <span style="color:var(--p-teal)">البـديل</span></div>
@@ -132,8 +140,21 @@
       {% endif %}
       <div class="actions">
         <button class="btn">حفظ الاستمارة</button>
+        <button type="button" class="btn secondary" id="photo-btn">📸 {{ 'تغيير صورة المراجع' if patient and patient.photo else 'تصوير المراجع' }}</button>
         <button type="button" class="btn secondary" onclick="window.print()">🖨 طباعة</button>
         {% if card %}<a class="btn secondary" href="{{ url_for('card_new', patient_id=card.patient_id) }}">+ استمارة جديدة لنفس المراجع</a>{% endif %}
+      </div>
+    </div>
+    {# نافذة الكاميرا #}
+    <div class="cam-modal no-print" id="cam-modal" hidden>
+      <div class="cam-dialog">
+        <h2>تصوير المراجع</h2>
+        <div class="cam-view"><video id="cam-video" autoplay playsinline muted></video></div>
+        <p class="cam-err" id="cam-err" hidden>⚠️ الكاميرا مو شغّالة. تأكد إنها موصولة واضغط «سماح / Allow» إذا المتصفح سأل.</p>
+        <div class="actions" style="justify-content:center">
+          <button type="button" class="btn" id="cam-shot">📸 التقاط</button>
+          <button type="button" class="btn secondary" id="cam-close">إلغاء</button>
+        </div>
       </div>
     </div>
   </form>
@@ -202,6 +223,58 @@
   });
   ['sessions_count', 'session_price', 'paid'].forEach(id => document.getElementById(id)?.addEventListener('input', update));
   update();
+
+  // ---- صورة المراجع بكاميرا البي سي
+  const modal = document.getElementById('cam-modal');
+  const video = document.getElementById('cam-video');
+  const frame = document.getElementById('photo-frame');
+  const img = document.getElementById('photo-img');
+  const photo = document.getElementById('photo');
+  const shot = document.getElementById('cam-shot');
+  let stream = null;
+
+  async function openCamera() {
+    modal.hidden = false;
+    document.getElementById('cam-err').hidden = true;
+    shot.disabled = true;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280 }, audio: false });
+      video.srcObject = stream;
+      await new Promise(r => video.onloadedmetadata = r);
+      shot.disabled = false;
+    } catch (e) {
+      document.getElementById('cam-err').hidden = false;
+    }
+  }
+  function closeCamera() {
+    stream?.getTracks().forEach(t => t.stop());
+    stream = null;
+    modal.hidden = true;
+  }
+  shot.addEventListener('click', () => {
+    // نقص الصورة بالطول (3:4) مثل صورة الهوية
+    const vw = video.videoWidth, vh = video.videoHeight;
+    const w = Math.min(vw, vh * 3 / 4), h = w * 4 / 3;
+    const canvas = document.createElement('canvas');
+    canvas.width = 480; canvas.height = 640;
+    canvas.getContext('2d').drawImage(video, (vw - w) / 2, (vh - h) / 2, w, h, 0, 0, 480, 640);
+    photo.value = canvas.toDataURL('image/jpeg', 0.85);
+    img.src = photo.value;
+    img.hidden = false;
+    frame.classList.add('has');
+    closeCamera();
+  });
+  frame.addEventListener('click', openCamera);
+  document.getElementById('photo-btn').addEventListener('click', openCamera);
+  document.getElementById('cam-close').addEventListener('click', closeCamera);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !modal.hidden) closeCamera(); });
+  // الصورة إجبارية: إذا ماكو صورة نفتح الكاميرا بدل الحفظ
+  document.getElementById('card-form').addEventListener('submit', e => {
+    if (!frame.classList.contains('has')) {
+      e.preventDefault();
+      openCamera();
+    }
+  });
 })();
 </script>
 </body>

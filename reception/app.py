@@ -53,6 +53,8 @@ DATA_DIR = BASE_DIR / "data"
 DATA_DIR.mkdir(exist_ok=True)
 PHOTO_DIR = DATA_DIR / "attendance_photos"
 PHOTO_DIR.mkdir(exist_ok=True)
+PATIENT_PHOTO_DIR = DATA_DIR / "patient_photos"
+PATIENT_PHOTO_DIR.mkdir(exist_ok=True)
 
 DATABASE_URL = os.getenv("RECEPTION_DATABASE_URL", f"sqlite:///{DATA_DIR / 'reception.db'}")
 STORE_NAME = os.getenv("RECEPTION_STORE_NAME", "مركز الأمير للطب البديل")
@@ -129,7 +131,10 @@ _NEW_COLUMNS = {
         "is_therapist": "BOOLEAN NOT NULL DEFAULT 0",
         "telegram_id": "VARCHAR(32) NOT NULL DEFAULT ''",
     },
-    "patients": {"occupation": "VARCHAR(120) NOT NULL DEFAULT ''"},
+    "patients": {
+        "occupation": "VARCHAR(120) NOT NULL DEFAULT ''",
+        "photo": "VARCHAR(80) NOT NULL DEFAULT ''",
+    },
     "visits": {"card_id": "INTEGER REFERENCES treatment_cards(id)"},
     "users": {"permissions": "TEXT", "telegram_id": "VARCHAR(32) NOT NULL DEFAULT ''"},
     "attendance": {
@@ -822,21 +827,28 @@ def employee_toggle(emp_id: int):
 MAX_PHOTO_BYTES = 2 * 1024 * 1024
 
 
-def _save_photo(photo: str | bytes, emp: Employee, now: datetime, kind: str) -> str:
-    """يحفظ صورة السيلفي ويرجع اسم الملف، أو فارغ إذا ما أكو صورة صالحة.
-    photo = data URL بصيغة JPEG (من المتصفح) أو bytes الصورة نفسها (من بوت التليكرام)."""
+def _jpeg_bytes(photo: str | bytes) -> bytes | None:
+    """صورة JPEG من data URL (المتصفح) أو bytes، أو None إذا مو صورة صالحة."""
     if isinstance(photo, str):
         prefix = "data:image/jpeg;base64,"
         if not photo.startswith(prefix):
-            return ""
+            return None
         try:
             photo = base64.b64decode(photo[len(prefix):], validate=True)
         except ValueError:
-            return ""
+            return None
     if not photo.startswith(b"\xff\xd8") or len(photo) > MAX_PHOTO_BYTES:
+        return None
+    return photo
+
+
+def _save_photo(photo: str | bytes, emp: Employee, now: datetime, kind: str) -> str:
+    """يحفظ صورة الحضور ويرجع اسم الملف، أو فارغ إذا ما أكو صورة صالحة."""
+    data = _jpeg_bytes(photo)
+    if data is None:
         return ""
     name = f"{now:%Y%m%d-%H%M%S}-{emp.id}-{kind}-{secrets.token_hex(3)}.jpg"
-    (PHOTO_DIR / name).write_bytes(photo)
+    (PHOTO_DIR / name).write_bytes(data)
     return name
 
 

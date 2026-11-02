@@ -140,6 +140,8 @@ class Patient(Base):
     ad_source: Mapped[str] = mapped_column(String(80), default="")
     referring_doctor: Mapped[str] = mapped_column(String(120), default="")
     occupation: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    # صورة المريض (اسم الملف بمجلد data/patient_photos)، تنلقط بكاميرا البي سي من الاستمارة
+    photo: Mapped[str] = mapped_column(String(80), default="", server_default="")
     diagnosis: Mapped[str] = mapped_column(Text, default="")
     # أمراض مزمنة، حساسية، عمليات سابقة... أشياء لازم المعالج ينتبه لها
     medical_history: Mapped[str] = mapped_column(Text, default="")

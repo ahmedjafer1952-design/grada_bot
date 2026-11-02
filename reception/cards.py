@@ -1,11 +1,14 @@
 """استمارة المراجع: نفس الورقة الورقية للمركز، وهي الشاشة الرئيسية للرسبشن."""
+import secrets
 from datetime import date, datetime
 
-from flask import abort, flash, g, redirect, render_template, request, url_for
+from flask import abort, flash, g, redirect, render_template, request, send_from_directory, url_for
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from .app import _date, _int, _set_paid, _suggestions, admin_required, app, db, require
+from .app import (
+    PATIENT_PHOTO_DIR, _date, _int, _jpeg_bytes, _set_paid, _suggestions, admin_required, app, db, login_required, require,
+)
 from .models import Invoice, InvoiceItem, Patient, TreatmentCard, Visit
 
 # العلاجات بنفس ترتيب الاستمارة: العمود اليمين أولاً، بعده العمود الثاني
@@ -44,6 +47,13 @@ def _fill_card(card: TreatmentCard, patient: Patient) -> str | None:
         return f"عدد الجلسات لازم يكون من 0 إلى {MAX_SESSIONS}."
     if sessions < card.completed:
         return f"المريض مكمّل {card.completed} جلسات، فعدد الجلسات ما يصير أقل من هذا."
+    # صورة المريض إجبارية: تنلقط بكاميرا البي سي (إذا عنده صورة من قبل ما نحتاج جديدة)
+    photo_raw = request.form.get("photo", "")
+    photo = _jpeg_bytes(photo_raw) if photo_raw else None
+    if photo_raw and photo is None:
+        return "الصورة مو صالحة، صوّر المريض مرة ثانية."
+    if photo is None and not patient.photo:
+        return "لازم تصوّر المريض 📸 قبل حفظ الاستمارة."
 
     patient.name = name
     patient.occupation = request.form.get("occupation", "").strip()
@@ -75,7 +85,26 @@ def _fill_card(card: TreatmentCard, patient: Patient) -> str | None:
     # اللي ما عنده صلاحية المبالغ ما يشوف خانة المدفوع، فما نغيّره
     if g.user.can("money"):
         _set_paid(inv, max(_int(request.form.get("paid")), 0))
+    if photo is not None:
+        _replace_photo(patient, photo)
     return None
+
+
+def _replace_photo(patient: Patient, data: bytes) -> None:
+    old = patient.photo
+    patient.photo = f"{datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(4)}.jpg"
+    (PATIENT_PHOTO_DIR / patient.photo).write_bytes(data)
+    if old:
+        (PATIENT_PHOTO_DIR / old).unlink(missing_ok=True)
+
+
+@app.route("/patient-photo/<name>")
+@login_required
+def patient_photo(name: str):
+    if not (g.user.can("card") or g.user.can("patients")):
+        abort(403)
+    # send_from_directory يرفض أي مسار يطلع برّه مجلد الصور
+    return send_from_directory(PATIENT_PHOTO_DIR, name, mimetype="image/jpeg", max_age=86400)
 
 
 def _render_card(card: TreatmentCard | None, patient: Patient | None, v: dict):
@@ -99,6 +128,7 @@ def _values(card: TreatmentCard | None, patient: Patient | None) -> dict:
         "paid": card.invoice.paid if card and card.invoice else "",
         "treatments": [RENAMED.get(t, t) for t in card.treatment_list] if card else [],
         "ad_source": patient.ad_source if patient else "",
+        "photo": "",
     }
 
 
