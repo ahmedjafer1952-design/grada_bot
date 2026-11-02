@@ -16,5 +16,5 @@ P="$B/app/python"; rm -rf "$P/include" "$P/libs" "$P"/Lib/site-packages/pip* "$P
 cp -r "$ROOT/reception" "$B/app/"; find "$B/app" -name __pycache__ -type d -prune -exec rm -rf {} +
 cp "$HERE"/{server.bat,bot.bat,stop.bat,start.vbs,amir.ico} "$B/app/"
 sed -e "s|^RECEPTION_BOT_TOKEN=.*|RECEPTION_BOT_TOKEN=${RECEPTION_BOT_TOKEN:-}|" "$HERE/env.template" > "$B/app/.env"
-cp "$HERE/installer.nsi" "$B/"; (cd "$B" && makensis -V2 installer.nsi)
-echo "✅ $B/out/AmirReception-Setup.exe"
+cp "$HERE/installer.nsi" "$HERE/update.nsi" "$B/"; (cd "$B" && makensis -V2 installer.nsi && makensis -V2 update.nsi)
+echo "✅ $B/out/AmirReception-Setup.exe  +  $B/out/AmirReception-Update.exe"
