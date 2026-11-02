@@ -181,6 +181,7 @@ body.paper-page { background: #eceef1; }
   .done-count { display: none; }
   .sheet-photo:not(.has) .photo-empty { visibility: hidden; }
   .line input:focus { background: transparent; }
+  .line input::placeholder { color: transparent; }
 }
 
 /* مربع عدد الجلسات المكتملة: 5 × 14 دائرة */

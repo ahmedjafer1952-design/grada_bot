@@ -12,6 +12,7 @@ import secrets
 from datetime import date, datetime, timedelta
 from functools import wraps
 from pathlib import Path
+from urllib.parse import quote
 
 from dotenv import load_dotenv
 from flask import (
@@ -136,6 +137,7 @@ _NEW_COLUMNS = {
         "photo": "VARCHAR(80) NOT NULL DEFAULT ''",
     },
     "visits": {"card_id": "INTEGER REFERENCES treatment_cards(id)"},
+    "treatment_cards": {"followed_up_at": "DATETIME"},
     "users": {"permissions": "TEXT", "telegram_id": "VARCHAR(32) NOT NULL DEFAULT ''"},
     "attendance": {
         "photo_in": "VARCHAR(80) NOT NULL DEFAULT ''",
@@ -227,6 +229,51 @@ def _csrf_token() -> str:
 
 
 app.jinja_env.globals["csrf_token"] = _csrf_token
+
+
+# ---------------------------------------------------------------- واتساب
+
+DAY_NAMES = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
+
+
+def wa_phone(phone: str) -> str:
+    """رقم عراقي بصيغة واتساب الدولية: 07701234567 أو +964 770... ← 9647701234567. فارغ إذا الرقم مو صالح."""
+    digits = "".join(ch for ch in (phone or "") if ch.isdigit())
+    if digits.startswith("00"):
+        digits = digits[2:]
+    if digits.startswith("9640"):
+        digits = "964" + digits[4:]
+    elif digits.startswith("0"):
+        digits = "964" + digits[1:]
+    elif len(digits) == 10 and digits.startswith("7"):
+        digits = "964" + digits
+    return digits if 11 <= len(digits) <= 15 else ""
+
+
+def wa_link(phone: str, text_: str) -> str:
+    """رابط يفتح واتساب على رقم المريض ويا رسالة جاهزة (المستخدم يراجعها ويضغط إرسال)."""
+    number = wa_phone(phone)
+    return f"https://wa.me/{number}?text={quote(text_)}" if number else ""
+
+
+def _day_word(d: date) -> str:
+    today = date.today()
+    if d == today:
+        return "اليوم"
+    if d == today + timedelta(days=1):
+        return "باچر"
+    return f"يوم {DAY_NAMES[d.weekday()]} {d:%d/%m}"
+
+
+def appointment_reminder(appt) -> str:
+    return (
+        f"مرحباً {appt.patient.name} 🌿\n"
+        f"نذكّرك بموعدك ب{STORE_NAME} {_day_word(appt.start.date())} الساعة {hm(appt.start)}.\n"
+        "إذا ما تكدر تجي، بلّغنا حتى نأجّل الموعد. نتمنالك الصحة والعافية 🙏"
+    )
+
+
+app.jinja_env.globals.update(wa_link=wa_link, appointment_reminder=appointment_reminder)
 
 
 @app.before_request

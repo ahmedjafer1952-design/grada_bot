@@ -263,6 +263,8 @@ class TreatmentCard(Base):
     treatments: Mapped[str] = mapped_column(Text, default="")
     created_by: Mapped[str] = mapped_column(String(50), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    # آخر مرة الاستقبال تواصلت ويا المريض من قائمة المتابعة
+    followed_up_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     patient: Mapped[Patient] = relationship(back_populates="cards")
     invoice: Mapped["Invoice | None"] = relationship(cascade="all, delete-orphan", single_parent=True)

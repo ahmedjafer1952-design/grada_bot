@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}المتابعة{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>المتابعة — مرضى ما كمّلوا جلساتهم</h1>
+  <form method="get" class="filters">
+    <label for="days" style="margin:0">ما إجوا من</label>
+    <select id="days" name="days" onchange="this.form.submit()" style="width:auto">
+      {% for d in [3, 7, 14, 30, 60] %}<option value="{{ d }}" {{ 'selected' if d == min_days }}>{{ d }} يوم أو أكثر</option>{% endfor %}
+    </select>
+  </form>
+</div>
+
+<div class="stats">
+  <div class="stat"><div class="label">يحتاجون اتصال</div><div class="value">{{ rows|length }}</div></div>
+  <div class="stat"><div class="label">جلسات باقية عليهم</div><div class="value">{{ rows|sum(attribute='left') }}</div></div>
+  <div class="stat"><div class="label">تواصلتوا وياهم مؤخراً</div><div class="value">{{ quiet }}</div></div>
+</div>
+
+<div class="card table-wrap">
+  {% if rows %}
+  <table>
+    <tr><th>المريض</th><th>الهاتف</th><th class="num">الجلسات</th><th>آخر جلسة</th>{% if user.can('money') %}<th class="num">المتبقي عليه</th>{% endif %}<th>آخر تواصل</th><th></th></tr>
+    {% for r in rows %}{% set p = r.patient %}
+    <tr>
+      <td><a href="{{ url_for('card_view', card_id=r.card.id) }}"><b>{{ p.name }}</b></a>{% if p.area %}<div class="muted">{{ p.area }}</div>{% endif %}</td>
+      <td dir="ltr" style="text-align:right;white-space:nowrap">{{ p.phone or '—' }}</td>
+      <td class="num">{{ r.card.completed }} / {{ r.card.sessions_count }}<div class="muted">باقي {{ r.left }}</div></td>
+      <td style="white-space:nowrap">{{ r.last.strftime('%Y-%m-%d') }}<div><span class="badge {{ 'red' if r.days >= 30 else 'amber' if r.days >= 14 else 'gray' }}">قبل {{ r.days }} يوم</span></div></td>
+      {% if user.can('money') %}<td class="num">{{ r.remaining|money if r.remaining else '—' }}</td>{% endif %}
+      <td class="muted" style="white-space:nowrap">{{ r.card.followed_up_at.strftime('%Y-%m-%d') if r.card.followed_up_at else '—' }}</td>
+      <td style="white-space:nowrap">
+        {% if r.wa %}<a class="btn small wa" href="{{ r.wa }}" target="_blank" rel="noopener">واتساب</a>{% endif %}
+        {% if p.phone %}<a class="btn secondary small" href="tel:{{ p.phone }}">اتصال</a>{% endif %}
+        {% if not p.phone %}<a class="btn secondary small" href="{{ url_for('card_view', card_id=r.card.id) }}">أضف رقمه</a>{% endif %}
+        <form class="inline" method="post" action="{{ url_for('followup_done', card_id=r.card.id) }}">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="days" value="{{ min_days }}">
+          <button class="btn secondary small">تم التواصل ✓</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted">ماكو أحد 👌 كل المرضى اللي عدهم جلسات باقية إجوا خلال آخر {{ min_days }} يوم، أو عدهم موعد محجوز.</p>
+  {% endif %}
+</div>
+<p class="muted">
+  القائمة بيها كل مريض عنده جلسات باقية بآخر استمارة، وما إجه من {{ min_days }} يوم أو أكثر، وما عنده موعد محجوز جاي.
+  «واتساب» يفتح المحادثة ويا رسالة جاهزة تراجعها وتضغط إرسال. بعد ما تتواصلون اضغطوا «تم التواصل»، فيختفي {{ quiet_days }} أيام، وإذا بعده ما إجه يرجع للقائمة.
+</p>
+{% endblock %}

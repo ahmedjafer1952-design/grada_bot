@@ -1,6 +1,6 @@
 """استمارة المراجع: نفس الورقة الورقية للمركز، وهي الشاشة الرئيسية للرسبشن."""
 import secrets
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from flask import abort, flash, g, redirect, render_template, request, send_from_directory, url_for
 from sqlalchemy import select
@@ -8,8 +8,9 @@ from sqlalchemy.orm import selectinload
 
 from .app import (
     PATIENT_PHOTO_DIR, _date, _int, _jpeg_bytes, _set_paid, _suggestions, admin_required, app, db, login_required, require,
+    STORE_NAME, wa_link, wa_phone,
 )
-from .models import Invoice, InvoiceItem, Patient, TreatmentCard, Visit
+from .models import Appointment, Invoice, InvoiceItem, Patient, TreatmentCard, Visit
 
 # العلاجات بنفس ترتيب الاستمارة: العمود اليمين أولاً، بعده العمود الثاني
 TREATMENTS = [
@@ -42,6 +43,9 @@ def _fill_card(card: TreatmentCard, patient: Patient) -> str | None:
     age = request.form.get("age", "").strip()
     if age and (not age.isdigit() or not 0 < int(age) < 120):
         return "العمر لازم يكون رقم صحيح."
+    phone = request.form.get("phone", "").strip()
+    if phone and not wa_phone(phone):
+        return "رقم الهاتف مو صحيح. اكتبه مثل 07701234567."
     sessions = _int(request.form.get("sessions_count"))
     if not 0 <= sessions <= MAX_SESSIONS:
         return f"عدد الجلسات لازم يكون من 0 إلى {MAX_SESSIONS}."
@@ -57,6 +61,8 @@ def _fill_card(card: TreatmentCard, patient: Patient) -> str | None:
 
     patient.name = name
     patient.occupation = request.form.get("occupation", "").strip()
+    patient.phone = phone
+    patient.area = request.form.get("area", "").strip()
     # نحفظ سنة الميلاد حتى العمر يبقى صحيح بالسنين الجاية
     patient.birth_year = date.today().year - int(age) if age else None
 
@@ -110,7 +116,7 @@ def patient_photo(name: str):
 def _render_card(card: TreatmentCard | None, patient: Patient | None, v: dict):
     return render_template(
         "card.html", card=card, patient=patient, v=v, treatments=TREATMENTS, max_sessions=MAX_SESSIONS,
-        ad_sources=_suggestions()["ad_sources"],
+        ad_sources=_suggestions()["ad_sources"], areas=_suggestions()["areas"],
     )
 
 
@@ -122,6 +128,8 @@ def _values(card: TreatmentCard | None, patient: Patient | None) -> dict:
         "name": patient.name if patient else request.args.get("name", ""),
         "age": (patient.age or "") if patient else "",
         "occupation": patient.occupation if patient else "",
+        "phone": patient.phone if patient else "",
+        "area": patient.area if patient else "",
         "day": (card.day if card else date.today()).isoformat(),
         "session_price": card.session_price if card else "",
         "sessions_count": card.sessions_count if card else "",
@@ -241,3 +249,72 @@ def card_find():
         p = matches[0]
         return redirect(url_for("card_view", card_id=p.cards[0].id) if p.cards else url_for("card_new", patient_id=p.id))
     return render_template("card_find.html", q=q, matches=matches)
+
+
+# ---------------------------------------------------------------- قائمة المتابعة
+
+# بعد ما الاستقبال تتواصل ويا المريض، يختفي من القائمة هالمدة
+FOLLOWUP_QUIET_DAYS = 3
+
+
+def followup_message(name: str, left: int) -> str:
+    return (
+        f"مرحباً {name} 🌿\n"
+        f"نفتقدك ب{STORE_NAME}! باقي إلك {left} جلسات من علاجك.\n"
+        "حتى تكمّل علاجك وتحصل أحسن نتيجة، رد على هاي الرسالة ونحجزلك موعد يناسبك.\n"
+        "نتمنالك الصحة والعافية 🙏"
+    )
+
+
+def _followup_rows(min_days: int) -> tuple[list[dict], int]:
+    """المرضى اللي عدهم جلسات باقية وما إجوا من min_days يوم أو أكثر (آخر استمارة غير مكتملة لكل مريض)."""
+    now = datetime.now()
+    booked = set(db.scalars(
+        select(Appointment.patient_id).where(Appointment.status == "booked", Appointment.start >= now)
+    ))
+    cards = db.scalars(
+        select(TreatmentCard)
+        .options(selectinload(TreatmentCard.visits), selectinload(TreatmentCard.patient), selectinload(TreatmentCard.invoice))
+        .where(TreatmentCard.sessions_count > 0)
+        .order_by(TreatmentCard.id.desc())
+    ).all()
+    rows, seen, quiet = [], set(), 0
+    for card in cards:
+        if card.patient_id in seen or card.completed >= card.sessions_count:
+            continue
+        seen.add(card.patient_id)
+        if card.patient_id in booked:
+            continue  # عنده موعد جاي، ما يحتاج اتصال
+        last = card.visits[-1].at if card.visits else datetime.combine(card.day, datetime.min.time())
+        days = (now.date() - last.date()).days
+        if days < min_days:
+            continue
+        if card.followed_up_at and card.followed_up_at > now - timedelta(days=FOLLOWUP_QUIET_DAYS):
+            quiet += 1
+            continue
+        left = card.sessions_count - card.completed
+        rows.append({
+            "card": card, "patient": card.patient, "last": last, "days": days, "left": left,
+            "remaining": card.invoice.remaining if card.invoice else 0,
+            "wa": wa_link(card.patient.phone, followup_message(card.patient.name, left)),
+        })
+    rows.sort(key=lambda r: r["days"])
+    return rows, quiet
+
+
+@app.route("/followup")
+@require("card")
+def followup():
+    min_days = _int(request.args.get("days")) or 7
+    rows, quiet = _followup_rows(min_days)
+    return render_template("followup.html", rows=rows, quiet=quiet, min_days=min_days, quiet_days=FOLLOWUP_QUIET_DAYS)
+
+
+@app.route("/followup/<int:card_id>/done", methods=["POST"])
+@require("card")
+def followup_done(card_id: int):
+    card = db.get(TreatmentCard, card_id) or abort(404)
+    card.followed_up_at = datetime.now().replace(microsecond=0)
+    db.commit()
+    flash(f"تم: تواصلتوا ويا {card.patient.name}. يرجع للقائمة بعد {FOLLOWUP_QUIET_DAYS} أيام إذا بعده ما إجه.", "success")
+    return redirect(url_for("followup", days=request.form.get("days") or None))

@@ -263,3 +263,7 @@ a.nav-checkin { background: var(--c-acu); color: #fff !important; border-radius:
 .emp-btn:disabled { cursor: wait; }
 .att-photo { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; vertical-align: middle; border: 2px solid var(--border); }
 .att-photo:hover { transform: scale(3); position: relative; z-index: 5; transition: transform .15s; }
+
+/* زر واتساب */
+.btn.wa { background: #1fa855; border-color: #1fa855; color: #fff; }
+.btn.wa:hover { background: #178a45; }

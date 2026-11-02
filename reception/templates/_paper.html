@@ -26,7 +26,7 @@
   <a class="btn" href="{{ url_for('card_new') }}">+ استمارة جديدة</a>
   <nav class="paper-links">
     {% for perm, endpoint, label in [
-      ('summary', 'dashboard', 'الملخص'), ('appointments', 'appointments', 'المواعيد'), ('patients', 'patients', 'المرضى'),
+      ('summary', 'dashboard', 'الملخص'), ('appointments', 'appointments', 'المواعيد'), ('card', 'followup', 'المتابعة'), ('patients', 'patients', 'المرضى'),
       ('expenses', 'expenses', 'الفواتير'), ('attendance', 'attendance', 'الحضور'), ('reports', 'income_report', 'الدخل'),
       ('employees', 'employees', 'الموظفين'), ('services', 'services', 'الخدمات')] if user.can(perm) %}
     <a href="{{ url_for(endpoint) }}">{{ label }}</a>

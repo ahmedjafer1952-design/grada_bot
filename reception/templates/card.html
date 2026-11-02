@@ -71,6 +71,18 @@
         </label>
       </div>
 
+      <div class="sheet-row">
+        <label class="line grow">
+          <span>رقم الهاتف</span>
+          <input name="phone" value="{{ v.get('phone', '') }}" inputmode="tel" dir="ltr" placeholder="07XXXXXXXXX">
+        </label>
+        <label class="line grow">
+          <span>المنطقة</span>
+          <input name="area" value="{{ v.get('area', '') }}" list="areas-list">
+        </label>
+        <datalist id="areas-list">{% for a in areas %}<option value="{{ a }}">{% endfor %}</datalist>
+      </div>
+
       <div class="sheet-row three">
         <label class="line">
           <span>سعر الجلسة</span>
