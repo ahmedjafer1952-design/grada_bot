@@ -1,14 +1,14 @@
-"""صفحات النظام الخاصة ببوت التليكرام: شاشة كود QR للحضور، وروابط ربط الحسابات."""
+"""صفحات النظام الخاصة ببوت التليكرام: روابط ربط حسابات المدراء للتقارير."""
 import io
 import re
 
 import qrcode
 import qrcode.image.svg
-from flask import Response, abort, flash, g, redirect, render_template, request, url_for
+from flask import abort, flash, g, redirect, render_template, request, url_for
 
 from . import telegram_core as core
-from .app import admin_required, app, db, require
-from .models import Employee, User
+from .app import admin_required, app, db
+from .models import User
 
 
 def _qr_svg(data: str) -> str:
@@ -22,19 +22,8 @@ def _qr_svg(data: str) -> str:
 
 @app.route("/attendance/qr")
 def attendance_qr():
-    """تنفتح على شاشة البي سي: الموظف يصوّر الكود بتلفونه فينفتح البوت ويسجّل حضوره."""
-    return render_template("telegram_qr.html", ready=bool(core.bot_username()))
-
-
-@app.route("/attendance/qr.svg")
-def attendance_qr_svg():
-    link = core.start_link("att_" + core.attendance_code())
-    if not link:
-        abort(404)
-    resp = Response(_qr_svg(link), mimetype="image/svg+xml")
-    resp.headers["Cache-Control"] = "no-store"
-    resp.headers["X-Seconds-Left"] = str(core.seconds_left())
-    return resp
+    # الحضور صار من كاميرا البي سي، فالرابط القديم يودّي لشاشة الحضور
+    return redirect(url_for("checkin"))
 
 
 def _link_page(title: str, who: str, kind: str, target_id: int, back: str):
@@ -43,18 +32,6 @@ def _link_page(title: str, who: str, kind: str, target_id: int, back: str):
         return redirect(back)
     link = core.start_link("link_" + core.create_link_token(kind, target_id))
     return render_template("telegram_link.html", title=title, who=who, link=link, svg=_qr_svg(link), back=back)
-
-
-@app.route("/employees/<int:emp_id>/telegram", methods=["GET", "POST"])
-@require("employees")
-def employee_telegram(emp_id: int):
-    emp = db.get(Employee, emp_id) or abort(404)
-    if request.method == "POST":
-        emp.telegram_id = ""
-        db.commit()
-        flash(f"تم فك ربط تليكرام {emp.name}.", "success")
-        return redirect(url_for("employees"))
-    return _link_page(f"ربط تليكرام {emp.name}", emp.name, "employee", emp.id, url_for("employees"))
 
 
 @app.route("/users/telegram", methods=["GET", "POST"])

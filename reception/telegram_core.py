@@ -1,19 +1,13 @@
-"""منطق بوت التليكرام اللي يشترك بيه النظام والبوت: كود QR للحضور، ربط الحسابات، والتقارير."""
-import base64
-import hashlib
-import hmac
+"""منطق بوت التليكرام اللي يشترك بيه النظام والبوت: ربط حسابات المدراء، والتقارير."""
 import os
 import secrets
-import time
 from datetime import date, datetime, timedelta
 
 from sqlalchemy import func, select
 
-from .app import _collected, _punch, _spent, app, db, money
+from .app import _collected, _spent, db, money
 from .models import Attendance, Employee, LinkToken, Setting, TreatmentCard, User, Visit
 
-# الكود يتغيّر كل 30 ثانية، ونقبل الحالي والسابق (يعني يبقى صالح لحد دقيقة)
-CODE_SECONDS = 30
 LINK_HOURS = 24
 
 # أوقات الدوام (من .env)، حتى نحسب التأخير والخروج قبل الوقت
@@ -42,22 +36,7 @@ def bot_username() -> str:
     return get_setting("bot_username")
 
 
-# ---------------------------------------------------------------- كود الحضور
-
-def attendance_code(window: int | None = None) -> str:
-    window = int(time.time() // CODE_SECONDS) if window is None else window
-    digest = hmac.new(app.secret_key.encode(), f"att:{window}".encode(), hashlib.sha256).digest()
-    return base64.b32encode(digest).decode()[:10]
-
-
-def code_is_valid(code: str) -> bool:
-    now = int(time.time() // CODE_SECONDS)
-    return any(hmac.compare_digest(code, attendance_code(w)) for w in (now, now - 1))
-
-
-def seconds_left() -> int:
-    return CODE_SECONDS - int(time.time() % CODE_SECONDS)
-
+# ---------------------------------------------------------------- الروابط
 
 def start_link(payload: str) -> str:
     username = bot_username()
@@ -77,32 +56,20 @@ def create_link_token(kind: str, target_id: int) -> str:
 
 
 def consume_link_token(token: str, telegram_id: str) -> tuple[str, str] | None:
-    """يربط حساب التليكرام بالموظف أو المدير. يرجع (النوع، الاسم) أو None إذا الرابط غلط أو خلص."""
+    """يربط حساب التليكرام بالمدير. يرجع (النوع، الاسم) أو None إذا الرابط غلط أو خلص."""
     row = db.get(LinkToken, token)
     if row is None or row.expires_at < datetime.now():
         return None
-    if row.kind == "employee":
-        target = db.get(Employee, row.target_id)
-        if target is None or not target.active:
-            return None
-        # نفس حساب التليكرام ما ينربط بموظفين اثنين
-        for other in db.scalars(select(Employee).where(Employee.telegram_id == telegram_id)):
-            other.telegram_id = ""
-        target.telegram_id = telegram_id
-        name = target.name
-    else:
-        target = db.get(User, row.target_id)
-        if target is None or not target.is_admin:
-            return None
-        target.telegram_id = telegram_id
-        name = target.username
+    if row.kind != "admin":
+        return None
+    target = db.get(User, row.target_id)
+    if target is None or not target.is_admin:
+        return None
+    target.telegram_id = telegram_id
+    name = target.username
     db.delete(row)
     db.commit()
     return row.kind, name
-
-
-def employee_for(telegram_id: str) -> Employee | None:
-    return db.scalar(select(Employee).where(Employee.telegram_id == telegram_id, Employee.active.is_(True)))
 
 
 def admin_for(telegram_id: str) -> User | None:
@@ -111,10 +78,6 @@ def admin_for(telegram_id: str) -> User | None:
 
 def admin_chat_ids() -> list[str]:
     return [u.telegram_id for u in db.scalars(select(User).where(User.role == "admin", User.telegram_id != ""))]
-
-
-def punch(emp: Employee, photo: bytes) -> str:
-    return _punch(emp, "telegram", photo)
 
 
 # ---------------------------------------------------------------- التقارير

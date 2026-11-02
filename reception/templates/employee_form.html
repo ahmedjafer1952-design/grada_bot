@@ -15,10 +15,6 @@
     <div class="field"><label>رقم الهاتف</label><input name="phone" value="{{ val('phone') }}" dir="ltr"></div>
     <div class="field"><label>الراتب الشهري (د.ع)</label><input name="salary" type="number" min="0" value="{{ val('salary', 0) }}"></div>
     <div class="field"><label>تاريخ التعيين</label><input name="hire_date" type="date" value="{{ val('hire_date') }}"></div>
-    <div class="field">
-      <label>الرمز السري للحضور {{ '(اتركه فارغ إذا ما تريد تغيّره)' if emp else '*' }}</label>
-      <input name="pin" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" placeholder="4 إلى 8 أرقام" dir="ltr" autocomplete="off" {{ '' if emp else 'required' }}>
-    </div>
     <div class="field"><label>رقم الموظف بجهاز البصمة (للمستقبل)</label><input name="device_user_id" value="{{ val('device_user_id') }}" dir="ltr"></div>
   </div>
   <label style="display:flex;gap:8px;align-items:center;color:var(--text);margin-bottom:12px">

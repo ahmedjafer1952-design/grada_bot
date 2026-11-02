@@ -752,27 +752,11 @@ def customers_report():
 
 # ---------------------------------------------------------------- الموظفين
 
-def _pin_taken(pin: str, exclude_id: int | None = None) -> bool:
-    for emp in db.scalars(select(Employee).where(Employee.active.is_(True))):
-        if emp.id != exclude_id and emp.check_pin(pin):
-            return True
-    return False
-
-
 def _save_employee(emp: Employee) -> str | None:
     """يملي بيانات الموظف من الفورم، ويرجع رسالة خطأ إذا أكو مشكلة."""
     name = request.form.get("name", "").strip()
     if not name:
         return "اسم الموظف مطلوب."
-    pin = request.form.get("pin", "").strip()
-    if pin:
-        if not pin.isdigit() or not 4 <= len(pin) <= 8:
-            return "الرمز السري لازم يكون أرقام فقط، من 4 إلى 8 أرقام."
-        if _pin_taken(pin, emp.id):
-            return "هذا الرمز مستخدم لموظف ثاني، اختار رمز غيره."
-        emp.set_pin(pin)
-    elif not emp.pin_hash:
-        return "لازم تحدد رمز سري للموظف حتى يكدر يسجّل حضوره."
     emp.name = name
     emp.phone = request.form.get("phone", "").strip()
     emp.job_title = request.form.get("job_title", "").strip()
@@ -877,23 +861,41 @@ def _punch(emp: Employee, source: str, photo: str | bytes = "") -> str:
     return f"{emp.name}، حضورك وانصرافك لليوم مسجّلين من قبل."
 
 
+def _is_local_request() -> bool:
+    """الطلب جاي من نفس الجهاز اللي عليه النظام (البي سي)."""
+    return request.remote_addr in ("127.0.0.1", "::1")
+
+
+def _safe_back(url: str) -> str:
+    # نرجع بس لصفحة داخل النظام (مو رابط لموقع ثاني)
+    return url if url.startswith("/") and not url.startswith("//") else ""
+
+
 @app.route("/checkin", methods=["GET", "POST"])
 def checkin():
-    """شاشة الحضور بالرمز السري + صورة سيلفي — تنفتح على تلفون الحضور بدون تسجيل دخول."""
+    """شاشة الحضور على البي سي: الموظف يدوس اسمه وكاميرا البي سي تلقط صورته.
+    تنفتح بس من نفس البي سي (أو لمستخدم مسجّل دخول) حتى محد يسجّل من برّه."""
+    if not _is_local_request() and g.user is None:
+        return redirect(url_for("login", next=request.path))
+    back = _safe_back(request.values.get("back", ""))
     message, ok = None, False
     if request.method == "POST":
-        pin = request.form.get("pin", "").strip()
-        emp = None
-        if pin.isdigit():
-            emp = next(
-                (e for e in db.scalars(select(Employee).where(Employee.active.is_(True))) if e.check_pin(pin)),
-                None,
-            )
-        if emp:
-            message, ok = _punch(emp, "pin", request.form.get("photo", "")), True
+        emp = db.get(Employee, _int(request.form.get("employee_id")))
+        if emp is None or not emp.active:
+            message = "اختار اسمك من القائمة."
+        elif not request.form.get("photo", "").startswith("data:image/jpeg;base64,"):
+            message = "ما انلقطت صورة. تأكد إن الكاميرا شغّالة وحاول مرة ثانية."
         else:
-            message = "الرمز غلط، حاول مرة ثانية."
-    return render_template("checkin.html", message=message, ok=ok, now=datetime.now())
+            message, ok = _punch(emp, "camera", request.form["photo"]), True
+    today = date.today()
+    emps = db.scalars(select(Employee).where(Employee.active.is_(True)).order_by(Employee.name)).all()
+    status = {
+        r.employee_id: ("out" if r.check_out else "in")
+        for r in db.scalars(select(Attendance).where(Attendance.day == today))
+    }
+    return render_template(
+        "checkin.html", message=message, ok=ok, now=datetime.now(), employees=emps, status=status, back=back,
+    )
 
 
 @app.route("/attendance/photo/<name>")

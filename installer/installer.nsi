@@ -54,9 +54,11 @@ Section "Install"
   CreateDirectory "$INSTDIR\logs"
 
   CreateShortCut "$DESKTOP\${LNK}.lnk" "$WINDIR\System32\wscript.exe" '"$INSTDIR\start.vbs"' "$INSTDIR\amir.ico"
+  CreateShortCut "$DESKTOP\تسجيل الحضور.lnk" "$WINDIR\System32\wscript.exe" '"$INSTDIR\start.vbs" /open /checkin' "$INSTDIR\amir.ico"
+  Delete "${SM}\شاشة كود الحضور.lnk"
   CreateDirectory "${SM}"
   CreateShortCut "${SM}\تشغيل النظام.lnk" "$WINDIR\System32\wscript.exe" '"$INSTDIR\start.vbs"' "$INSTDIR\amir.ico"
-  CreateShortCut "${SM}\شاشة كود الحضور.lnk" "$WINDIR\System32\wscript.exe" '"$INSTDIR\start.vbs" /open /attendance/qr' "$INSTDIR\amir.ico"
+  CreateShortCut "${SM}\تسجيل الحضور.lnk" "$WINDIR\System32\wscript.exe" '"$INSTDIR\start.vbs" /open /checkin' "$INSTDIR\amir.ico"
   CreateShortCut "${SM}\إيقاف النظام والبوت.lnk" "$INSTDIR\stop.bat" "" "$SYSDIR\shell32.dll" 27 SW_SHOWMINIMIZED
   CreateShortCut "${SM}\مجلد البيانات.lnk" "$INSTDIR\data"
   CreateShortCut "${SM}\إزالة النظام.lnk" "$INSTDIR\uninstall.exe"
@@ -73,6 +75,7 @@ SectionEnd
 Section "Uninstall"
   nsExec::Exec '"$INSTDIR\stop.bat"'
   Delete "$DESKTOP\${LNK}.lnk"
+  Delete "$DESKTOP\تسجيل الحضور.lnk"
   Delete "$SMSTARTUP\${LNK}.lnk"
   RMDir /r "${SM}"
   RMDir /r "$INSTDIR\python"

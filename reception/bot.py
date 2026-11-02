@@ -1,5 +1,6 @@
 """
-بوت تليكرام مركز الأمير: حضور الموظفين بكود QR + سيلفي، وتقارير الدخل للمدير.
+بوت تليكرام مركز الأمير: تقارير الدخل والحضور وإشعاراته للمدراء.
+(الموظفين يسجّلون حضورهم من كاميرا البي سي، مو من البوت.)
 
 التشغيل:  python -m reception.bot   (من مجلد grada_bot، ويا النظام شغّال)
 يحتاج RECEPTION_BOT_TOKEN بملف .env
@@ -29,13 +30,15 @@ REPORT_TIME = os.getenv("RECEPTION_REPORT_TIME", "22:30")  # التقرير ال
 LATE_TIME = os.getenv("RECEPTION_LATE_TIME", "14:30")  # تنبيه الموظفين اللي ما سجّلوا
 # أيام العطلة (0 = الاثنين ... 4 = الجمعة)، ما يطلع بيها تنبيه غياب
 OFF_DAYS = {int(d) for d in os.getenv("RECEPTION_OFF_DAYS", "4").split(",") if d.strip().isdigit()}
-SELFIE_SECONDS = 120
 
 BTN_TODAY, BTN_YESTERDAY, BTN_MONTH, BTN_ATTENDANCE = "📊 اليوم", "📅 أمس", "🗓 هذا الشهر", "🧑‍⚕️ الحضور"
 ADMIN_KEYBOARD = ReplyKeyboardMarkup(
     [[KeyboardButton(BTN_TODAY), KeyboardButton(BTN_YESTERDAY)], [KeyboardButton(BTN_MONTH), KeyboardButton(BTN_ATTENDANCE)]],
     resize_keyboard=True,
 )
+
+NOT_ADMIN = ("هذا البوت لمدراء <b>مركز الأمير للطب البديل</b>.\n"
+             "الموظفين يسجّلون حضورهم من شاشة الحضور بكاميرا البي سي.")
 
 
 def _uid(update: Update) -> str:
@@ -56,50 +59,15 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if arg.startswith("link_"):
             linked = core.consume_link_token(arg[5:], uid)
             if linked is None:
-                await _reply(update, "⚠️ رابط الربط غلط أو خلص. اطلب رابط جديد من المدير.")
-            elif linked[0] == "employee":
-                await _reply(update, f"أهلاً <b>{linked[1]}</b> 👋\nتم ربط حسابك. حتى تسجّل حضورك أو انصرافك: صوّر كود QR اللي على شاشة البي سي بالمركز.")
+                await _reply(update, "⚠️ رابط الربط غلط أو خلص. اطلب رابط جديد من صفحة المستخدمين بالنظام.")
             else:
                 await _reply(update, f"أهلاً <b>{linked[1]}</b> 👋\nتم ربط حسابك كمدير. توصلك التقارير والإشعارات هنا.", reply_markup=ADMIN_KEYBOARD)
             return
 
-        if arg.startswith("att_"):
-            emp = core.employee_for(uid)
-            if emp is None:
-                await _reply(update, "⚠️ حسابك مو مربوط بموظف. اطلب رابط الربط من المدير.")
-            elif not core.code_is_valid(arg[4:]):
-                await _reply(update, "⌛ الكود خلص. صوّر الكود اللي على الشاشة هسه.")
-            else:
-                context.user_data["selfie_for"] = emp.id
-                context.user_data["selfie_until"] = datetime.now() + timedelta(seconds=SELFIE_SECONDS)
-                await _reply(update, f"تمام {emp.name} 👍\n📸 هسه لقط <b>سيلفي</b> بالكاميرا ودزه هنا (خلال دقيقتين).\n\nاضغط 📎 ← الكاميرا.")
-            return
-
         if core.admin_for(uid):
             await _reply(update, "أهلاً 👋 اختار شنو تريد تشوف:", reply_markup=ADMIN_KEYBOARD)
-        elif core.employee_for(uid):
-            await _reply(update, "حتى تسجّل حضورك أو انصرافك: صوّر كود QR اللي على شاشة البي سي بالمركز.")
         else:
-            await _reply(update, "هذا البوت لموظفي <b>مركز الأمير للطب البديل</b>.\nاطلب رابط الربط من المدير.")
-    finally:
-        db.remove()
-
-
-# ---------------------------------------------------------------- السيلفي
-
-async def photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    try:
-        emp_id = context.user_data.get("selfie_for")
-        until = context.user_data.get("selfie_until")
-        emp = core.employee_for(_uid(update))
-        if emp is None or emp_id != emp.id or until is None or datetime.now() > until:
-            context.user_data.pop("selfie_for", None)
-            await _reply(update, "حتى تسجّل، صوّر كود QR اللي على شاشة البي سي أول، وبعدين دز السيلفي.")
-            return
-        context.user_data.pop("selfie_for", None)
-        file = await update.effective_message.photo[-1].get_file()
-        raw = bytes(await file.download_as_bytearray())
-        await _reply(update, core.punch(emp, raw))
+            await _reply(update, NOT_ADMIN)
     finally:
         db.remove()
 
@@ -109,8 +77,7 @@ async def photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 async def admin_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     try:
         if core.admin_for(_uid(update)) is None:
-            if core.employee_for(_uid(update)):
-                await _reply(update, "حتى تسجّل حضورك: صوّر كود QR اللي على شاشة البي سي.")
+            await _reply(update, NOT_ADMIN)
             return
         text = update.effective_message.text or ""
         today = date.today()
@@ -159,7 +126,7 @@ async def _tick(app: Application) -> None:
     for at, kind, rec in core.new_attendance_events(since):
         verb = "حضر" if kind == "in" else "انصرف"
         icon = "🟢" if kind == "in" else "🏁"
-        source = {"telegram": "بالتليكرام", "pin": "بشاشة الحضور", "manual": "يدوي"}.get(rec.source, "")
+        source = {"camera": "بكاميرا البي سي", "telegram": "بالتليكرام", "pin": "بشاشة الحضور", "manual": "يدوي"}.get(rec.source, "")
         note = core.timing_note(at, kind)
         await _send_admins(
             app,
@@ -248,7 +215,6 @@ def build(token: str, proxy: str = "") -> Application:
         builder = builder.proxy(proxy).get_updates_proxy(proxy)
     app = builder.build()
     app.add_handler(CommandHandler("start", start))
-    app.add_handler(MessageHandler(filters.PHOTO, photo))
     app.add_handler(MessageHandler(filters.TEXT | filters.COMMAND, admin_text))
     app.add_error_handler(_on_error)
     return app
