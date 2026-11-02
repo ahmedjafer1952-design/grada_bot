@@ -4,6 +4,8 @@
 Name "نظام مركز الأمير"
 OutFile "out/AmirReception-Setup.exe"
 InstallDir "C:\AmirReception"
+; إذا النظام منصّب من قبل (حتى على بارتيشن ثاني) نقترح نفس المكان
+InstallDirRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AmirReception" "UninstallString"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 BrandingText "مركز الأمير للطب البديل"
@@ -69,6 +71,7 @@ Section "Install"
   WriteRegStr HKCU "${UNKEY}" "DisplayName" "نظام مركز الأمير"
   WriteRegStr HKCU "${UNKEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKCU "${UNKEY}" "DisplayIcon" "$INSTDIR\amir.ico"
+  WriteRegStr HKCU "${UNKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNKEY}" "Publisher" "مركز الأمير للطب البديل"
 SectionEnd
 
