@@ -65,10 +65,6 @@
           <span>عمل المراجع</span>
           <input name="occupation" value="{{ v.get('occupation', '') }}" class="mid">
         </label>
-        <label class="line date">
-          <span>التاريخ</span>
-          <input type="date" name="day" value="{{ v.get('day', '') }}">
-        </label>
       </div>
 
       <div class="sheet-row">
@@ -79,6 +75,10 @@
         <label class="line grow">
           <span>المنطقة</span>
           <input name="area" value="{{ v.get('area', '') }}" list="areas-list">
+        </label>
+        <label class="line date">
+          <span>التاريخ</span>
+          <input type="date" name="day" value="{{ v.get('day', '') }}">
         </label>
         <datalist id="areas-list">{% for a in areas %}<option value="{{ a }}">{% endfor %}</datalist>
       </div>
@@ -140,6 +140,17 @@
           <div class="done-count no-print">{{ done }} من {{ count }}</div>
         </div>
       </div>
+
+      {# ملاحظة الاسترجاع وتوقيع المراجع (تنطبع ويا الاستمارة) #}
+      <footer class="sheet-foot">
+        <p class="sheet-note">
+          🌿 عزيزنا المراجع، جلساتك محجوزة إلك ضمن خطة علاجك، لذلك نعتذر عن استرجاع المبلغ في حال عدم إكمال الجلسات.
+          نتمنالك الشفاء العاجل ويسعدنا نكمّل وياك رحلة علاجك.
+        </p>
+        <div class="sheet-sign">
+          <span class="line grow"><span>اطّلعت وأوافق — توقيع المراجع</span><output></output></span>
+        </div>
+      </footer>
     </div>
 
     {# معلومات النظام: ما تطلع بالطباعة #}
@@ -235,6 +246,19 @@
   });
   ['sessions_count', 'session_price', 'paid'].forEach(id => document.getElementById(id)?.addEventListener('input', update));
   update();
+
+  // الاسم الطويل (مثل الأسماء الثلاثية): نصغّر خطه لحد ما يبين كله بالشاشة والطباعة
+  const nameInput = document.querySelector('input[name=name]');
+  function fitName() {
+    nameInput.style.fontSize = '';
+    for (let s = 1; nameInput.scrollWidth > nameInput.clientWidth && s > 0.7; s -= 0.05) {
+      nameInput.style.fontSize = s.toFixed(2) + 'em';
+    }
+  }
+  nameInput.addEventListener('input', fitName);
+  window.addEventListener('resize', fitName);
+  window.addEventListener('beforeprint', fitName);
+  fitName();
 
   // ---- صورة المراجع بكاميرا البي سي
   const modal = document.getElementById('cam-modal');

@@ -33,7 +33,8 @@ body.paper-page { background: #eceef1; }
 /* الورقة */
 .sheet {
   position: relative; overflow: hidden; background: #fff;
-  aspect-ratio: 1320 / 1834; min-height: 0;
+  /* بنسبة الورقة (1320 × 1834)، بس تطول إذا المحتوى أكثر */
+  min-height: calc(min(876px, 100vw - 24px) * 1.3894);
   padding: 6.5% 7.5% 5%;
   box-shadow: 0 1px 3px rgba(0,0,0,.08), 0 8px 30px rgba(0,0,0,.06);
   color: var(--p-ink);
@@ -46,7 +47,7 @@ body.paper-page { background: #eceef1; }
   width: var(--s); aspect-ratio: 1; border-radius: 50%; background: var(--c);
 }
 
-.sheet-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 7%; }
+.sheet-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 4.5%; }
 .paper-logo { display: inline-flex; align-items: center; gap: .35em; }
 .paper-logo-mark { height: 7.2em; width: auto; }
 .paper-logo-text { display: flex; flex-direction: column; line-height: 1; }
@@ -77,7 +78,7 @@ body.paper-page { background: #eceef1; }
 .cam-err[hidden] { display: none; }
 
 /* سطور الكتابة (منقطة مثل الورقة) */
-.sheet-row { display: flex; gap: 3.5%; align-items: flex-start; margin-bottom: 4.2%; }
+.sheet-row { display: flex; gap: 3.5%; align-items: flex-start; margin-bottom: 3.4%; }
 .sheet-row.three > * { flex: 1 1 0; min-width: 0; }
 .sheet-row.three > .sessions { flex-grow: 1.15; }
 .line, .line > label { display: flex; align-items: baseline; gap: .45em; font-weight: 700; font-size: 1.12em; color: var(--p-ink); margin: 0; }
@@ -95,6 +96,7 @@ body.paper-page { background: #eceef1; }
 .line input.short { flex: 0 0 3.2em; width: 3.2em; text-align: center; }
 .line input.mid { flex: 0 0 5.5em; width: 5.5em; }
 .line.grow input { min-width: 4em; }
+.line input[name=phone] { min-width: 7.6em; }
 /* السطر الأول بيه 4 خانات (الاسم، العمر، العمل، التاريخ) فنصغّره شوية حتى يكفي */
 .sheet-row.first { gap: 2.2%; }
 .sheet-row.first .line { font-size: .98em; gap: .3em; }
@@ -131,7 +133,7 @@ body.paper-page { background: #eceef1; }
 
 /* العلاجات: عمودين، نفس ترتيب الورقة */
 /* جسم الاستمارة: العلاجات (عمودين) + مربع الجلسات المكتملة على اليسار */
-.sheet-body { display: grid; grid-template-columns: 1fr 25%; gap: 5%; margin-top: 3%; flex: 1; align-items: stretch; }
+.sheet-body { display: grid; grid-template-columns: 1fr 25%; gap: 5%; margin-top: 2%; flex: 1; align-items: stretch; }
 .treatments {
   display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(9, auto);
   grid-auto-flow: column; column-gap: 7%; row-gap: 0; align-content: space-between;
@@ -139,7 +141,7 @@ body.paper-page { background: #eceef1; }
 .treat span { white-space: nowrap; }
 .treat {
   display: flex; justify-content: space-between; align-items: center; gap: 1em;
-  font-weight: 700; font-size: 1.06em; cursor: pointer; padding: .55em 0; position: relative;
+  font-weight: 700; font-size: 1.06em; cursor: pointer; padding: .4em 0; position: relative;
 }
 .treat input { position: absolute; opacity: 0; pointer-events: none; }
 .treat .box {
@@ -153,6 +155,16 @@ body.paper-page { background: #eceef1; }
 }
 .treat input:focus-visible + .box { outline: 2px solid var(--p-teal); outline-offset: 2px; }
 
+/* ملاحظة الاسترجاع وتوقيع المراجع بآخر الورقة */
+.sheet-foot { margin-top: 3.2%; }
+.sheet-note {
+  margin: 0 0 1.1em; padding: .7em 1em; border-radius: .8em; background: rgba(66,138,126,.08);
+  border-inline-start: .3em solid var(--p-teal); font-size: .86em; font-weight: 500; line-height: 1.7; color: #333;
+}
+.sheet-sign { display: flex; }
+.sheet-sign .line { font-size: 1em; }
+.sheet-sign .line output { flex: 1; min-height: 1.4em; }
+
 /* معلومات النظام تحت الورقة */
 .sheet-panel { background: #fff; border-radius: 10px; padding: 14px 16px; margin-top: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
 .money { display: flex; gap: 22px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 10px; }
@@ -163,7 +175,7 @@ body.paper-page { background: #eceef1; }
 .paper-wrap .flash { margin-bottom: 12px; }
 
 @media (max-width: 640px) {
-  .sheet { aspect-ratio: auto; font-size: 14px; padding: 22px 16px; }
+  .sheet { min-height: 0; font-size: 14px; padding: 22px 16px; }
   .sheet-row { flex-wrap: wrap; gap: 12px; }
   .sheet-body { grid-template-columns: 1fr; }
   .treatments { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-flow: row; }
@@ -174,7 +186,7 @@ body.paper-page { background: #eceef1; }
   body.paper-page { background: #fff; }
   .paper-wrap { max-width: none; margin: 0; padding: 0; }
   html, body { margin: 0; height: auto; }
-  .sheet { box-shadow: none; width: 210mm; height: 296mm; aspect-ratio: auto; font-size: 17px; break-inside: avoid; page-break-after: avoid; }
+  .sheet { box-shadow: none; width: 210mm; height: 296mm; min-height: 0; font-size: 17px; break-inside: avoid; page-break-after: avoid; }
   .line input[type=date]::-webkit-calendar-picker-indicator { display: none; }
   .circle.next { border-style: solid; border-color: #333; }
   .done-box .circle.off { opacity: 1 !important; }
@@ -191,7 +203,7 @@ body.paper-page { background: #eceef1; }
 }
 .done-title { font-weight: 800; font-size: 1.32em; line-height: 1.25; text-align: center; margin-bottom: 1.1em; white-space: nowrap; }
 .done-box .circles {
-  display: grid; grid-template-columns: repeat(5, 1fr); gap: .62em .5em; padding: 0; justify-items: center; flex: 1; align-content: space-between;
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: .45em .5em; padding: 0; justify-items: center; flex: 1; align-content: space-between;
 }
 .done-box .circle { width: 1.25em; height: 1.25em; border-width: 1.3px; }
 .done-box .circle small { font-size: .45em; margin-top: 0; }
