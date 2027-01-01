@@ -53,6 +53,8 @@ if [ ! -f "$APP/.env" ]; then
   echo
   echo "🤖 الصق توكن البوت من @BotFather (ما يطلع على الشاشة) واضغط Enter:"
   { read -rs TOKEN </dev/tty; } 2>/dev/null || TOKEN=""
+  # Ctrl+V بالخانة المخفية يضيف رموز مخفية ويا التوكن، فنخلي بس حروف التوكن الصحيحة
+  TOKEN="$(printf '%s' "$TOKEN" | tr -cd 'A-Za-z0-9:_-')"
   echo
   NEW_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_urlsafe(9))')"
   cat > "$APP/.env" <<ENV

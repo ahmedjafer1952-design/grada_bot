@@ -24,7 +24,8 @@ from .pdf_report import report_for
 
 log = logging.getLogger("reception.bot")
 
-TOKEN = os.getenv("RECEPTION_BOT_TOKEN", "").strip()
+# نشيل أي رمز مخفي انلصق ويا التوكن بالغلط (مثل Ctrl+V بالطرفية)
+TOKEN = "".join(ch for ch in os.getenv("RECEPTION_BOT_TOKEN", "") if ch.isalnum() or ch in ":_-")
 # إذا الإنترنت يسد api.telegram.org: بروكسي مثل socks5://IP:PORT أو http://IP:PORT
 PROXY = os.getenv("RECEPTION_BOT_PROXY", "").strip()
 REPORT_TIME = os.getenv("RECEPTION_REPORT_TIME", "22:30")  # التقرير اليومي للمدير (بعد ما يخلص الدوام)
