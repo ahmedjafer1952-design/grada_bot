@@ -14,10 +14,15 @@ IP="$(curl -fsS4 --max-time 10 https://api.ipify.org || hostname -I | awk '{prin
 DOMAIN="${1:-${IP//./-}.sslip.io}"
 echo "🌐 عنوان النظام راح يكون: https://$DOMAIN"
 
+# سيرفرات Oracle المجانية تجي بجدار iptables خاص بيها (يسد 80 و443)، فنفتح المنافذ بيه بدل ufw
+ORACLE=0
+[ -f /etc/iptables/rules.v4 ] && command -v netfilter-persistent >/dev/null && ORACLE=1
+
 echo "📦 تنصيب البرامج..."
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
-apt-get install -y -q python3 python3-venv python3-pip sqlite3 rsync curl ufw debian-keyring debian-archive-keyring apt-transport-https gnupg
+apt-get install -y -q python3 python3-venv python3-pip sqlite3 rsync curl debian-keyring debian-archive-keyring apt-transport-https gnupg
+[ "$ORACLE" = 1 ] || apt-get install -y -q ufw
 if ! command -v caddy >/dev/null; then
   if ! apt-get install -y -q caddy; then
     # أوبونتو 22.04 ما بيه caddy، ناخذه من المصدر الرسمي
@@ -122,10 +127,19 @@ systemctl restart amir-web
 sleep 3
 systemctl restart amir-bot caddy
 
-ufw allow OpenSSH >/dev/null
-ufw allow 80/tcp >/dev/null
-ufw allow 443/tcp >/dev/null
-ufw --force enable >/dev/null
+if [ "$ORACLE" = 1 ]; then
+  for port in 80 443; do
+    iptables -C INPUT -p tcp --dport "$port" -m state --state NEW -j ACCEPT 2>/dev/null \
+      || iptables -I INPUT 1 -p tcp --dport "$port" -m state --state NEW -j ACCEPT
+  done
+  netfilter-persistent save >/dev/null
+  echo "ℹ️ سيرفر Oracle: لا تنسى تفتح المنفذين 80 و443 من Security List بموقع Oracle (شوف الدليل)."
+else
+  ufw allow OpenSSH >/dev/null
+  ufw allow 80/tcp >/dev/null
+  ufw allow 443/tcp >/dev/null
+  ufw --force enable >/dev/null
+fi
 
 echo
 echo "✅ خلص التنصيب"
