@@ -9,6 +9,6 @@ print(f"🟢 نظام الرسبشن شغّال: افتح المتصفح على 
 try:
     from waitress import serve
 
-    serve(app, host=host, port=port)
+    serve(app, host=host, port=port, threads=int(os.getenv("RECEPTION_THREADS", "8")))
 except ImportError:
     app.run(host=host, port=port, debug=False)

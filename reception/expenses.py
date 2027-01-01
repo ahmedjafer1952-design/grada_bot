@@ -4,7 +4,7 @@ from datetime import date
 from flask import abort, flash, g, redirect, render_template, request, url_for
 from sqlalchemy import select
 
-from .app import _date, _int, admin_required, app, db, require
+from .app import _date, _int, admin_required, app, check_center, db, require, scoped, write_center
 from .models import Expense
 
 DEFAULT_CATEGORIES = [
@@ -36,7 +36,7 @@ def _fill(e: Expense) -> str | None:
 def expenses():
     """أي واحد عنده الصلاحية يسجّل ويشوف فواتير اليوم؛ صلاحية التقارير تشوف أي فترة ومجموع كل نوع."""
     if request.method == "POST":
-        e = Expense(created_by=g.user.username)
+        e = Expense(created_by=g.user.username, center_id=write_center())
         error = _fill(e)
         if error:
             flash(error, "error")
@@ -53,10 +53,11 @@ def expenses():
     else:
         date_from = date_to = today
     category = request.args.get("category", "").strip()
-    stmt = (
+    stmt = scoped(
         select(Expense)
         .where(Expense.day >= date_from, Expense.day <= date_to)
-        .order_by(Expense.day.desc(), Expense.id.desc())
+        .order_by(Expense.day.desc(), Expense.id.desc()),
+        Expense.center_id,
     )
     if category:
         stmt = stmt.where(Expense.category == category)
@@ -80,6 +81,7 @@ def expenses():
 @admin_required
 def expense_edit(expense_id: int):
     e = db.get(Expense, expense_id) or abort(404)
+    check_center(e.center_id)
     if request.method == "POST":
         error = _fill(e)
         if error:
@@ -96,6 +98,7 @@ def expense_edit(expense_id: int):
 @admin_required
 def expense_delete(expense_id: int):
     e = db.get(Expense, expense_id) or abort(404)
+    check_center(e.center_id)
     db.delete(e)
     db.commit()
     flash(f"تم حذف فاتورة {e.category} ({e.amount:,} د.ع).", "success")

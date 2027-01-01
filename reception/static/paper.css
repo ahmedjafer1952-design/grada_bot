@@ -209,3 +209,5 @@ body.paper-page { background: #eceef1; }
 .done-box .circle small { font-size: .45em; margin-top: 0; }
 .done-box .circle.off { opacity: .28; }
 .done-count { margin-top: .8em; font-weight: 700; color: var(--p-teal); }
+.paper-toolbar .center-pick { color: var(--text); }
+.paper-toolbar .center-pick select { border: 1px solid #d5d2da; background: #fff; }

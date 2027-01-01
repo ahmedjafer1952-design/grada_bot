@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}المراكز{% endblock %}
+{% block content %}
+<div class="page-head"><h1>المراكز</h1>
+  {% if can_import %}<a class="btn secondary" href="{{ url_for('import_data') }}">📦 نقل البيانات القديمة من البي سي</a>{% endif %}
+</div>
+<p class="muted">المرضى وملفاتهم مشتركة بين كل المراكز (المريض يكدر يكمّل جلساته بأي مركز).
+  الفلوس والفواتير والموظفين والمواعيد والحضور كل مركز إله وحده. كل مركز إله مسؤول يقفل حساباته بالبوت.</p>
+
+<div class="card table-wrap">
+  <table>
+    <tr><th>#</th><th>اسم المركز</th><th class="num">الحسابات</th><th class="num">الموظفين</th><th>الحالة</th><th></th></tr>
+    {% for c in rows %}
+    <tr>
+      <td>{{ c.id }}</td>
+      <td>
+        <form method="post" class="filters" style="gap:6px">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="center_id" value="{{ c.id }}">
+          <input name="name" value="{{ c.name }}" required style="min-width:220px">
+          <button class="btn secondary small">حفظ الاسم</button>
+        </form>
+      </td>
+      <td class="num">{{ counts[c.id].users }}</td>
+      <td class="num">{{ counts[c.id].employees }}</td>
+      <td>{% if c.active %}<span class="badge green">شغّال</span>{% else %}<span class="badge gray">موقوف</span>{% endif %}</td>
+      <td>
+        <form class="inline" method="post" action="{{ url_for('center_toggle', center_id=c.id) }}"
+              onsubmit="return confirm('{{ 'إيقاف' if c.active else 'تشغيل' }} {{ c.name }}؟')">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <button class="btn secondary small">{{ 'إيقاف' if c.active else 'تشغيل' }}</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+
+<form method="post" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <h2>إضافة مركز</h2>
+  <div class="filters">
+    <input name="name" placeholder="اسم المركز (مثلاً: مركز الأمير — الكرادة)" required style="min-width:280px">
+    <button class="btn">إضافة</button>
+  </div>
+  <p class="muted" style="margin:8px 0 0">بعد ما تضيف المركز: سوّيله حساب «مسؤول مركز» وحسابات الاستقبال من صفحة المستخدمين، وأضف موظفينه.</p>
+</form>
+{% endblock %}

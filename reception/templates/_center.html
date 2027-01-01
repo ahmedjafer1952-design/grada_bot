@@ -1,0 +1,19 @@
+{# المركز الحالي: المالك يختاره من قائمة، وموظف المركز يشوف اسم مركزه بس #}
+{% macro center_picker(user) -%}
+{% if multi_center or user.is_owner %}
+  {% if user.is_owner %}
+  <form method="post" action="{{ url_for('switch_center') }}" class="center-pick">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="back" value="{{ request.full_path.rstrip('?') }}">
+    <span aria-hidden="true">🏥</span>
+    <select name="center_id" onchange="this.form.submit()" aria-label="المركز">
+      <option value="">كل المراكز</option>
+      {% for c in centers %}<option value="{{ c.id }}" {{ 'selected' if center and center.id == c.id }}>{{ c.name }}</option>{% endfor %}
+    </select>
+    <noscript><button class="btn small">تغيير</button></noscript>
+  </form>
+  {% elif center %}
+  <span class="center-pick"><span aria-hidden="true">🏥</span> {{ center.name }}</span>
+  {% endif %}
+{% endif %}
+{%- endmacro %}

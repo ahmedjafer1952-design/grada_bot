@@ -267,3 +267,10 @@ a.nav-checkin { background: var(--c-acu); color: #fff !important; border-radius:
 /* زر واتساب */
 .btn.wa { background: #1fa855; border-color: #1fa855; color: #fff; }
 .btn.wa:hover { background: #178a45; }
+
+/* اختيار المركز (المالك) أو اسم المركز (موظف المركز) */
+.center-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; white-space: nowrap; }
+.topbar .center-pick { color: #fff; }
+.center-pick select { padding: 5px 8px; border-radius: 8px; font: inherit; font-size: 14px; min-width: 150px; }
+.topbar .center-pick select { background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.35); }
+.topbar .center-pick option { color: #15161a; }

@@ -8,11 +8,12 @@
 <div class="card table-wrap">
   {% if employees %}
   <table>
-    <tr><th>الاسم</th><th>الوظيفة</th><th>الهاتف</th><th class="num">الراتب</th><th>تاريخ التعيين</th><th>الحالة</th><th></th></tr>
+    <tr><th>الاسم</th><th>الوظيفة</th>{% if multi_center and not center %}<th>المركز</th>{% endif %}<th>الهاتف</th><th class="num">الراتب</th><th>تاريخ التعيين</th><th>الحالة</th><th></th></tr>
     {% for e in employees %}
     <tr>
       <td>{{ e.name }}</td>
       <td>{{ e.job_title }}{% if e.is_therapist %} <span class="badge green">معالج</span>{% endif %}</td>
+      {% if multi_center and not center %}<td>{{ e.center.name }}</td>{% endif %}
       <td dir="ltr" style="text-align:right">{{ e.phone }}</td>
       <td class="num">{{ e.salary|money }}</td>
       <td>{{ e.hire_date or '—' }}</td>
@@ -28,7 +29,7 @@
     {% endfor %}
   </table>
   {% else %}
-  <p class="muted">ما أكو موظفين بعد. أضف أول موظف وحدد له رمز سري حتى يسجّل حضوره.</p>
+  <p class="muted">ما أكو موظفين بعد. أضف أول موظف، وبعدها يسجّل حضوره من شاشة الحضور.</p>
   {% endif %}
 </div>
 {% endblock %}

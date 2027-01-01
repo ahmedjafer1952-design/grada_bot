@@ -7,8 +7,13 @@
 """
 import base64
 import calendar
+import io
 import os
+import re
 import secrets
+import sqlite3
+import tempfile
+import zipfile
 from datetime import date, datetime, timedelta
 from functools import wraps
 from pathlib import Path
@@ -27,7 +32,7 @@ from flask import (
     session,
     url_for,
 )
-from sqlalchemy import create_engine, func, inspect, or_, select, text
+from sqlalchemy import create_engine, event, func, inspect, or_, select, text
 from sqlalchemy.orm import scoped_session, selectinload, sessionmaker
 
 from .models import (
@@ -36,6 +41,7 @@ from .models import (
     Appointment,
     Attendance,
     Base,
+    Center,
     Employee,
     Expense,
     Invoice,
@@ -83,14 +89,42 @@ def _secret_key() -> str:
 engine = create_engine(
     DATABASE_URL,
     future=True,
-    connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {},
+    connect_args={"check_same_thread": False, "timeout": 30} if DATABASE_URL.startswith("sqlite") else {},
 )
+if DATABASE_URL.startswith("sqlite"):
+    @event.listens_for(engine, "connect")
+    def _sqlite_pragmas(conn, _record):
+        # WAL: خمس مراكز يكتبون بنفس الوقت بدون ما يقفل واحد على الثاني
+        cur = conn.cursor()
+        cur.execute("PRAGMA journal_mode=WAL")
+        cur.execute("PRAGMA busy_timeout=30000")
+        cur.close()
+
 db = scoped_session(sessionmaker(bind=engine, expire_on_commit=False, future=True))
 
 app = Flask(__name__)
 app.secret_key = _secret_key()
 app.permanent_session_lifetime = timedelta(hours=12)
+# 4 ميكا تكفي لأي فورم؛ نقل البيانات القديمة (قاعدة + صور) يسمح لحد 500 ميكا
 app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 * 1024
+IMPORT_MAX_BYTES = 500 * 1024 * 1024
+
+
+class _Request(app.request_class):
+    @property
+    def max_content_length(self):
+        return IMPORT_MAX_BYTES if self.path == "/centers/import" else app.config["MAX_CONTENT_LENGTH"]
+
+
+app.request_class = _Request
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+# على السيرفر (ورا Caddy ويا https): نعرف عنوان الزبون الحقيقي، والكوكي ما تنبعث إلا على https
+if os.getenv("RECEPTION_BEHIND_PROXY", "").strip() == "1":
+    from werkzeug.middleware.proxy_fix import ProxyFix
+
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+    app.config["SESSION_COOKIE_SECURE"] = True
 
 
 def init_db() -> None:
@@ -103,9 +137,16 @@ def init_db() -> None:
         _backfill_payments()
     if not had_services:
         _seed_services()
+    if db.scalar(select(func.count(Center.id))) == 0:
+        # أول مركز (id = 1): كل البيانات القديمة قبل نظام المراكز تصير إله
+        db.add(Center(id=1, name=os.getenv("RECEPTION_FIRST_CENTER", "").strip() or "المركز الأول"))
+        db.flush()
     # حسابات الاستقبال القديمة (قبل نظام الصلاحيات) تبقى تشوف نفس الواجهات
     for u in db.scalars(select(User).where(User.permissions.is_(None), User.role != "admin")):
         u.permissions = ",".join(LEGACY_RECEPTION)
+    # موظف الاستقبال لازم يكون بمركز (القدامى يروحون للمركز الأول)
+    for u in db.scalars(select(User).where(User.role != "admin", User.center_id.is_(None))):
+        u.center_id = 1
     db.commit()
     if db.scalar(select(func.count(User.id))) == 0:
         password = os.getenv("RECEPTION_ADMIN_PASSWORD", "").strip() or "admin"
@@ -138,12 +179,19 @@ _NEW_COLUMNS = {
     },
     "visits": {"card_id": "INTEGER REFERENCES treatment_cards(id)"},
     "treatment_cards": {"followed_up_at": "DATETIME"},
-    "users": {"permissions": "TEXT", "telegram_id": "VARCHAR(32) NOT NULL DEFAULT ''"},
+    "users": {
+        "permissions": "TEXT",
+        "telegram_id": "VARCHAR(32) NOT NULL DEFAULT ''",
+        "center_id": "INTEGER REFERENCES centers(id)",
+    },
     "attendance": {
         "photo_in": "VARCHAR(80) NOT NULL DEFAULT ''",
         "photo_out": "VARCHAR(80) NOT NULL DEFAULT ''",
     },
 }
+# نظام المراكز: كل البيانات القديمة تنحسب للمركز الأول
+for _table in ("employees", "attendance", "appointments", "visits", "treatment_cards", "invoices", "payments", "expenses"):
+    _NEW_COLUMNS.setdefault(_table, {})["center_id"] = "INTEGER NOT NULL DEFAULT 1 REFERENCES centers(id)"
 
 
 def _add_missing_columns() -> None:
@@ -179,10 +227,13 @@ def _backfill_payments() -> None:
 
 
 def _set_paid(inv: Invoice, new_paid: int) -> None:
-    """يغيّر المدفوع ويسجّل الفرق كدفعة بوقت هسه."""
+    """يغيّر المدفوع ويسجّل الفرق كدفعة بوقت هسه، على المركز اللي استلم الفلوس."""
     diff = new_paid - (inv.paid or 0)
     if diff:
-        inv.payments.append(Payment(amount=diff, paid_at=datetime.now(), received_by=g.user.username))
+        inv.payments.append(Payment(
+            amount=diff, paid_at=datetime.now(), received_by=g.user.username,
+            center_id=g.get("center_id") or inv.center_id or 1,
+        ))
     inv.paid = new_paid
 
 
@@ -205,7 +256,12 @@ def hm(value) -> str:
 
 @app.context_processor
 def _inject():
-    return {"user": g.get("user"), "store_name": STORE_NAME, "today": date.today()}
+    user = g.get("user")
+    centers = _centers() if user else []
+    return {
+        "user": user, "store_name": STORE_NAME, "today": date.today(),
+        "centers": centers, "center": g.get("center"), "multi_center": len(centers) > 1,
+    }
 
 
 def _int(value, default: int = 0) -> int:
@@ -276,12 +332,85 @@ def appointment_reminder(appt) -> str:
 app.jinja_env.globals.update(wa_link=wa_link, appointment_reminder=appointment_reminder)
 
 
+# خط ثمانية: رخصته تمنع عرضه للتحميل من سيرفر، فعلى السيرفر ما نقدّمه (كل بي سي منصّب الخط عنده)
+SERVE_FONTS = os.getenv("RECEPTION_SERVE_FONTS", "1").strip() != "0"
+
+
+@app.before_request
+def _block_fonts():
+    if not SERVE_FONTS and request.path.startswith("/static/fonts/"):
+        abort(404)
+
+
 @app.before_request
 def _load_user():
     g.user = db.get(User, session["uid"]) if session.get("uid") else None
+    # المركز الحالي: موظف المركز ومسؤوله = مركزه دائماً؛ المالك يختار من القائمة (فارغ = كل المراكز)
+    g.center_id = None
+    if g.user is not None:
+        g.center_id = g.user.center_id if not g.user.is_owner else session.get("center") or None
+        if g.center_id and _center_obj(g.center_id) is None:
+            g.center_id = session["center"] = None
+        if g.center_id is None and g.user.is_owner:
+            only = _centers()
+            if len(only) == 1:  # مركز واحد بس: ما أكو شي يختاره
+                g.center_id = only[0].id
+    g.center = _center_obj(g.center_id) if g.center_id else None
     # حماية بسيطة من إرسال فورمات من مواقع ثانية
     if request.method == "POST" and request.form.get("csrf") != session.get("csrf"):
         abort(400, "انتهت صلاحية الصفحة، حدّثها وحاول مرة ثانية.")
+
+
+# ---------------------------------------------------------------- المراكز
+
+def _centers() -> list[Center]:
+    return db.scalars(select(Center).where(Center.active.is_(True)).order_by(Center.id)).all()
+
+
+def _center_obj(center_id) -> Center | None:
+    c = db.get(Center, center_id)
+    return c if c and c.active else None
+
+
+def scoped(stmt, column):
+    """يحصر الاستعلام بالمركز الحالي (إذا المالك على «كل المراكز» ما ينحصر)."""
+    return stmt.where(column == g.center_id) if g.get("center_id") else stmt
+
+
+def check_center(center_id: int) -> None:
+    """موظف أو مسؤول مركز ما يفتح بيانات مركز ثاني (المالك يفتح كلشي)."""
+    if g.user is not None and not g.user.is_owner and center_id != g.user.center_id:
+        abort(404)
+
+
+class NeedCenter(Exception):
+    """المالك على «كل المراكز» وحاول يسجّل شي لازم يكون بمركز معيّن."""
+
+
+def write_center(fallback: int | None = None) -> int:
+    """المركز اللي ينسجل عليه الشي الجديد: المركز الحالي، أو مركز السجل نفسه، وإلا نطلب يختار مركز."""
+    cid = g.get("center_id") or fallback
+    if not cid:
+        raise NeedCenter()
+    return cid
+
+
+@app.errorhandler(NeedCenter)
+def _need_center(_exc):
+    flash("اختار المركز من القائمة فوك أول 🏥 (هسه انت على «كل المراكز»).", "error")
+    back = request.referrer or ""
+    return redirect(back if back.startswith(request.host_url) else url_for("home"))
+
+
+@app.route("/center", methods=["POST"])
+def switch_center():
+    if g.user is None:
+        return redirect(url_for("login"))
+    if g.user.is_owner:
+        cid = _int(request.form.get("center_id"))
+        session["center"] = cid if cid and _center_obj(cid) else None
+    back = _safe_back(request.form.get("back", ""))
+    return redirect(back or url_for("home"))
 
 
 def login_required(view):
@@ -331,18 +460,49 @@ def admin_required(view):
     return wrapped
 
 
+def owner_required(view):
+    """للمالكين بس (مدير بدون مركز): الحسابات والمراكز."""
+    @wraps(view)
+    @login_required
+    def wrapped(*args, **kwargs):
+        if not g.user.is_owner:
+            flash("هذه الصفحة للمالكين فقط.", "error")
+            return redirect(url_for("home"))
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
 # ---------------------------------------------------------------- الدخول
+
+# النظام على الإنترنت: بعد 8 محاولات غلط من نفس العنوان نوقف الدخول منه ربع ساعة
+_LOGIN_FAILS: dict[str, list[datetime]] = {}
+LOGIN_MAX_FAILS, LOGIN_WINDOW = 8, timedelta(minutes=15)
+
+
+def _login_blocked(ip: str) -> bool:
+    now = datetime.now()
+    fails = [t for t in _LOGIN_FAILS.get(ip, []) if now - t < LOGIN_WINDOW]
+    _LOGIN_FAILS[ip] = fails
+    return len(fails) >= LOGIN_MAX_FAILS
+
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
+        ip = request.remote_addr or ""
+        if _login_blocked(ip):
+            flash("محاولات دخول غلط هواية. انتظر ربع ساعة وحاول مرة ثانية.", "error")
+            return render_template("login.html"), 429
         user = db.scalar(select(User).where(User.username == request.form.get("username", "").strip()))
         if user and user.check_password(request.form.get("password", "")):
+            _LOGIN_FAILS.pop(ip, None)
             session.clear()
             session.permanent = True
             session["uid"] = user.id
             nxt = request.args.get("next", "")
             return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("home"))
+        _LOGIN_FAILS.setdefault(ip, []).append(datetime.now())
         flash("اسم المستخدم أو كلمة السر غلط.", "error")
     return render_template("login.html")
 
@@ -370,29 +530,34 @@ def home():
 def dashboard():
     today = date.today()
     start = datetime.combine(today, datetime.min.time())
-    todays = db.scalars(select(Invoice).where(Invoice.created_at >= start)).all()
-    present = db.scalar(
-        select(func.count(Attendance.id)).where(Attendance.day == today, Attendance.check_in.is_not(None))
-    )
-    active_count = db.scalar(select(func.count(Employee.id)).where(Employee.active.is_(True)))
-    appts = db.scalars(
+    cid = g.center_id
+    todays = db.scalars(scoped(select(Invoice).where(Invoice.created_at >= start), Invoice.center_id)).all()
+    present = db.scalar(scoped(
+        select(func.count(Attendance.id)).where(Attendance.day == today, Attendance.check_in.is_not(None)),
+        Attendance.center_id,
+    ))
+    active_count = db.scalar(scoped(select(func.count(Employee.id)).where(Employee.active.is_(True)), Employee.center_id))
+    appts = db.scalars(scoped(
         select(Appointment)
         .where(Appointment.start >= start, Appointment.start < start + timedelta(days=1), Appointment.status != "cancelled")
-        .order_by(Appointment.start)
-    ).all()
-    visits_today = db.scalars(select(Visit).where(Visit.at >= start, Visit.at < start + timedelta(days=1))).all()
-    all_invoices = db.scalars(select(Invoice).options(selectinload(Invoice.items))).all()
+        .order_by(Appointment.start),
+        Appointment.center_id,
+    )).all()
+    visits_today = db.scalars(scoped(
+        select(Visit).where(Visit.at >= start, Visit.at < start + timedelta(days=1)), Visit.center_id
+    )).all()
+    all_invoices = db.scalars(scoped(select(Invoice).options(selectinload(Invoice.items)), Invoice.center_id)).all()
     unpaid = [i for i in all_invoices if i.remaining > 0]
     return render_template(
         "dashboard.html",
         todays_count=len(todays),
         todays_total=sum(i.total for i in todays),
-        todays_paid=_collected(start, start + timedelta(days=1)),
+        todays_paid=_collected(start, start + timedelta(days=1), cid),
         month_paid=_collected(
-            datetime.combine(today.replace(day=1), datetime.min.time()), start + timedelta(days=1)
+            datetime.combine(today.replace(day=1), datetime.min.time()), start + timedelta(days=1), cid
         ),
-        todays_expenses=_spent(today, today),
-        month_expenses=_spent(today.replace(day=1), today),
+        todays_expenses=_spent(today, today, cid),
+        month_expenses=_spent(today.replace(day=1), today, cid),
         present=present,
         active_count=active_count,
         appts=appts,
@@ -522,7 +687,7 @@ def invoices():
     date_to = _date(request.args.get("to"))
     area = request.args.get("area", "").strip()
     source = request.args.get("source", "").strip()
-    stmt = select(Invoice).options(selectinload(Invoice.items)).order_by(Invoice.id.desc())
+    stmt = scoped(select(Invoice).options(selectinload(Invoice.items)).order_by(Invoice.id.desc()), Invoice.center_id)
     if area:
         stmt = stmt.where(Invoice.customer_area == area)
     if source:
@@ -554,7 +719,7 @@ def invoices():
 @require("money")
 def invoice_new():
     if request.method == "POST":
-        inv = Invoice(paid=0, created_by=g.user.username)
+        inv = Invoice(paid=0, created_by=g.user.username, center_id=write_center())
         error = _fill_invoice(inv)
         if error:
             flash(error, "error")
@@ -572,6 +737,7 @@ def invoice_new():
 @require("money")
 def invoice_view(invoice_id: int):
     inv = db.get(Invoice, invoice_id) or abort(404)
+    check_center(inv.center_id)
     return render_template(
         "invoice_view.html", inv=inv, store_phone=STORE_PHONE, store_address=STORE_ADDRESS
     )
@@ -581,6 +747,7 @@ def invoice_view(invoice_id: int):
 @require("money")
 def invoice_edit(invoice_id: int):
     inv = db.get(Invoice, invoice_id) or abort(404)
+    check_center(inv.center_id)
     if request.method == "POST":
         error = _fill_invoice(inv)
         if error:
@@ -597,6 +764,7 @@ def invoice_edit(invoice_id: int):
 @require("money")
 def invoice_pay(invoice_id: int):
     inv = db.get(Invoice, invoice_id) or abort(404)
+    check_center(inv.center_id)
     amount = _int(request.form.get("amount"))
     if amount <= 0:
         flash("اكتب مبلغ صحيح.", "error")
@@ -611,23 +779,22 @@ def invoice_pay(invoice_id: int):
 @admin_required
 def invoice_delete(invoice_id: int):
     inv = db.get(Invoice, invoice_id) or abort(404)
+    check_center(inv.center_id)
     db.delete(inv)
     db.commit()
     flash(f"تم حذف الفاتورة رقم {inv.number}.", "success")
     return redirect(url_for("invoices"))
 
 
-def _spent(first: date, last: date) -> int:
-    """مجموع الصرفيات من يوم إلى يوم (الاثنين ضمن الفترة)."""
-    return db.scalar(
-        select(func.coalesce(func.sum(Expense.amount), 0)).where(Expense.day >= first, Expense.day <= last)
-    )
+def _spent(first: date, last: date, center_id: int | None = None) -> int:
+    """مجموع الصرفيات من يوم إلى يوم (الاثنين ضمن الفترة). center_id فارغ = كل المراكز."""
+    stmt = select(func.coalesce(func.sum(Expense.amount), 0)).where(Expense.day >= first, Expense.day <= last)
+    return db.scalar(stmt.where(Expense.center_id == center_id) if center_id else stmt)
 
 
-def _collected(start: datetime, end: datetime) -> int:
-    return db.scalar(
-        select(func.coalesce(func.sum(Payment.amount), 0)).where(Payment.paid_at >= start, Payment.paid_at < end)
-    )
+def _collected(start: datetime, end: datetime, center_id: int | None = None) -> int:
+    stmt = select(func.coalesce(func.sum(Payment.amount), 0)).where(Payment.paid_at >= start, Payment.paid_at < end)
+    return db.scalar(stmt.where(Payment.center_id == center_id) if center_id else stmt)
 
 
 @app.route("/reports/income")
@@ -642,17 +809,18 @@ def income_report():
     year_start = datetime(first.year, 1, 1)
     year_end = datetime(first.year + 1, 1, 1)
 
-    invoices_year = db.scalars(
+    invoices_year = db.scalars(scoped(
         select(Invoice).options(selectinload(Invoice.items))
-        .where(Invoice.created_at >= year_start, Invoice.created_at < year_end)
-    ).all()
-    payments_year = db.scalars(
-        select(Payment).where(Payment.paid_at >= year_start, Payment.paid_at < year_end)
-    ).all()
-    visits_year = db.scalars(select(Visit).where(Visit.at >= year_start, Visit.at < year_end)).all()
-    expenses_year = db.scalars(
-        select(Expense).where(Expense.day >= year_start.date(), Expense.day < year_end.date())
-    ).all()
+        .where(Invoice.created_at >= year_start, Invoice.created_at < year_end),
+        Invoice.center_id,
+    )).all()
+    payments_year = db.scalars(scoped(
+        select(Payment).where(Payment.paid_at >= year_start, Payment.paid_at < year_end), Payment.center_id
+    )).all()
+    visits_year = db.scalars(scoped(select(Visit).where(Visit.at >= year_start, Visit.at < year_end), Visit.center_id)).all()
+    expenses_year = db.scalars(scoped(
+        select(Expense).where(Expense.day >= year_start.date(), Expense.day < year_end.date()), Expense.center_id
+    )).all()
 
     def empty():
         return {"customers": 0, "sessions": 0, "sales": 0, "collected": 0, "expenses": 0}
@@ -710,7 +878,7 @@ def income_report():
     return render_template(
         "income_report.html",
         picked=picked,
-        patient_rows=_patient_money_rows(period_start, period_end),
+        patient_rows=_patient_money_rows(period_start, period_end, g.center_id),
         month=first.strftime("%Y-%m"),
         year=first.year,
         daily_rows=list(reversed(daily_rows)),
@@ -723,10 +891,15 @@ def income_report():
     )
 
 
-def _patient_money_rows(start: datetime, end: datetime) -> list[dict]:
-    """كل مراجع دفع أو أخذ جلسة بالفترة: شكد دفع بالفترة، جلساته، المدفوع الكلي، والمتبقي عليه."""
-    payments = db.scalars(select(Payment).where(Payment.paid_at >= start, Payment.paid_at < end)).all()
-    visits = db.scalars(select(Visit).where(Visit.at >= start, Visit.at < end)).all()
+def _patient_money_rows(start: datetime, end: datetime, center_id: int | None = None) -> list[dict]:
+    """كل مراجع دفع أو أخذ جلسة بالفترة: شكد دفع بالفترة، جلساته، المدفوع الكلي، والمتبقي عليه.
+    center_id = الدفعات والجلسات اللي صارت بهذا المركز بس (المدفوع الكلي والمتبقي لملف المريض كله)."""
+    pay_stmt = select(Payment).where(Payment.paid_at >= start, Payment.paid_at < end)
+    visit_stmt = select(Visit).where(Visit.at >= start, Visit.at < end)
+    if center_id:
+        pay_stmt, visit_stmt = pay_stmt.where(Payment.center_id == center_id), visit_stmt.where(Visit.center_id == center_id)
+    payments = db.scalars(pay_stmt).all()
+    visits = db.scalars(visit_stmt).all()
     paid_in_period: dict = {}
     for pay in payments:
         inv = pay.invoice
@@ -767,14 +940,15 @@ def customers_report():
     """عدد المرضى والمبيعات حسب المنطقة وحسب الإعلان اللي جابهم."""
     date_from = _date(request.args.get("from"), date.today().replace(day=1))
     date_to = _date(request.args.get("to"), date.today())
-    rows = db.scalars(
+    rows = db.scalars(scoped(
         select(Invoice)
         .options(selectinload(Invoice.items))
         .where(
             Invoice.created_at >= datetime.combine(date_from, datetime.min.time()),
             Invoice.created_at < datetime.combine(date_to + timedelta(days=1), datetime.min.time()),
-        )
-    ).all()
+        ),
+        Invoice.center_id,
+    )).all()
 
     def group(key) -> list[dict]:
         groups: dict[str, dict] = {}
@@ -817,13 +991,18 @@ def _save_employee(emp: Employee) -> str | None:
     emp.device_user_id = request.form.get("device_user_id", "").strip()
     emp.is_therapist = bool(request.form.get("is_therapist"))
     emp.notes = request.form.get("notes", "").strip()
+    # المالك يحدد مركز الموظف؛ غيره الموظف ينضاف لمركزه
+    if g.user.is_owner and _center_obj(_int(request.form.get("center_id"))):
+        emp.center_id = _int(request.form.get("center_id"))
+    elif not emp.center_id:
+        emp.center_id = write_center()
     return None
 
 
 @app.route("/employees")
 @require("employees")
 def employees():
-    rows = db.scalars(select(Employee).order_by(Employee.active.desc(), Employee.name)).all()
+    rows = db.scalars(scoped(select(Employee).order_by(Employee.active.desc(), Employee.name), Employee.center_id)).all()
     return render_template("employees.html", employees=rows)
 
 
@@ -847,6 +1026,7 @@ def employee_new():
 @require("employees")
 def employee_edit(emp_id: int):
     emp = db.get(Employee, emp_id) or abort(404)
+    check_center(emp.center_id)
     if request.method == "POST":
         error = _save_employee(emp)
         if error:
@@ -863,6 +1043,7 @@ def employee_edit(emp_id: int):
 @require("employees")
 def employee_toggle(emp_id: int):
     emp = db.get(Employee, emp_id) or abort(404)
+    check_center(emp.center_id)
     emp.active = not emp.active
     db.commit()
     flash(f"{emp.name}: {'تم تفعيله' if emp.active else 'تم إيقافه (ما يكدر يسجّل حضور)'}.", "success")
@@ -899,13 +1080,13 @@ def _save_photo(photo: str | bytes, emp: Employee, now: datetime, kind: str) -> 
     return name
 
 
-def _punch(emp: Employee, source: str, photo: str | bytes = "") -> str:
+def _punch(emp: Employee, source: str, photo: str | bytes = "", center_id: int | None = None) -> str:
     """يسجّل حضور إذا ما مسجّل اليوم، وإلا يسجّل انصراف. يرجع رسالة للعرض."""
     now = datetime.now().replace(microsecond=0)
     rec = db.scalar(select(Attendance).where(Attendance.employee_id == emp.id, Attendance.day == now.date()))
     if rec is None:
         db.add(Attendance(
-            employee_id=emp.id, day=now.date(), check_in=now, source=source,
+            employee_id=emp.id, day=now.date(), check_in=now, source=source, center_id=center_id or emp.center_id,
             photo_in=_save_photo(photo, emp, now, "in"),
         ))
         db.commit()
@@ -920,11 +1101,6 @@ def _punch(emp: Employee, source: str, photo: str | bytes = "") -> str:
     return f"{emp.name}، حضورك وانصرافك لليوم مسجّلين من قبل."
 
 
-def _is_local_request() -> bool:
-    """الطلب جاي من نفس الجهاز اللي عليه النظام (البي سي)."""
-    return request.remote_addr in ("127.0.0.1", "::1")
-
-
 def _safe_back(url: str) -> str:
     # نرجع بس لصفحة داخل النظام (مو رابط لموقع ثاني)
     return url if url.startswith("/") and not url.startswith("//") else ""
@@ -932,22 +1108,25 @@ def _safe_back(url: str) -> str:
 
 @app.route("/checkin", methods=["GET", "POST"])
 def checkin():
-    """شاشة الحضور على البي سي: الموظف يدوس اسمه وكاميرا البي سي تلقط صورته.
-    تنفتح بس من نفس البي سي (أو لمستخدم مسجّل دخول) حتى محد يسجّل من برّه."""
-    if not _is_local_request() and g.user is None:
-        return redirect(url_for("login", next=request.path))
+    """شاشة الحضور على بي سي المركز: الموظف يدوس اسمه وكاميرا البي سي تلقط صورته.
+    تنفتح بس لحساب مسجّل دخول (بي سي الاستقبال)، وتطلع موظفين مركزه بس."""
+    if g.user is None:
+        return redirect(url_for("login", next=request.full_path if request.args else request.path))
     back = _safe_back(request.values.get("back", ""))
+    center_id = write_center()
     message, ok = None, False
     if request.method == "POST":
         emp = db.get(Employee, _int(request.form.get("employee_id")))
-        if emp is None or not emp.active:
+        if emp is None or not emp.active or emp.center_id != center_id:
             message = "اختار اسمك من القائمة."
         elif not request.form.get("photo", "").startswith("data:image/jpeg;base64,"):
             message = "ما انلقطت صورة. تأكد إن الكاميرا شغّالة وحاول مرة ثانية."
         else:
-            message, ok = _punch(emp, "camera", request.form["photo"]), True
+            message, ok = _punch(emp, "camera", request.form["photo"], center_id), True
     today = date.today()
-    emps = db.scalars(select(Employee).where(Employee.active.is_(True)).order_by(Employee.name)).all()
+    emps = db.scalars(
+        select(Employee).where(Employee.active.is_(True), Employee.center_id == center_id).order_by(Employee.name)
+    ).all()
     status = {
         r.employee_id: ("out" if r.check_out else "in")
         for r in db.scalars(select(Attendance).where(Attendance.day == today))
@@ -968,7 +1147,9 @@ def attendance_photo(name: str):
 @require("attendance")
 def attendance():
     day = _date(request.args.get("day"), date.today())
-    emps = db.scalars(select(Employee).where(Employee.active.is_(True)).order_by(Employee.name)).all()
+    emps = db.scalars(scoped(
+        select(Employee).where(Employee.active.is_(True)).order_by(Employee.center_id, Employee.name), Employee.center_id
+    )).all()
     records = {
         r.employee_id: r for r in db.scalars(select(Attendance).where(Attendance.day == day))
     }
@@ -986,6 +1167,7 @@ def attendance():
 def attendance_manual():
     """تعديل يدوي من المدير: يحدد وقت الحضور والانصراف لموظف بيوم معيّن."""
     emp = db.get(Employee, _int(request.form.get("employee_id"))) or abort(404)
+    check_center(emp.center_id)
     day = _date(request.form.get("day")) or abort(400)
 
     def _at(field):
@@ -1006,7 +1188,7 @@ def attendance_manual():
         flash("وقت الانصراف لازم يكون بعد وقت الحضور.", "error")
     else:
         if rec is None:
-            rec = Attendance(employee_id=emp.id, day=day)
+            rec = Attendance(employee_id=emp.id, day=day, center_id=emp.center_id)
             db.add(rec)
         rec.check_in, rec.check_out, rec.source = check_in, check_out, "manual"
         db.commit()
@@ -1023,7 +1205,7 @@ def attendance_report():
     except ValueError:
         first = date.today().replace(day=1)
     last = first.replace(day=calendar.monthrange(first.year, first.month)[1])
-    emps = db.scalars(select(Employee).order_by(Employee.active.desc(), Employee.name)).all()
+    emps = db.scalars(scoped(select(Employee).order_by(Employee.active.desc(), Employee.name), Employee.center_id)).all()
     rows = []
     for e in emps:
         recs = db.scalars(
@@ -1042,48 +1224,75 @@ def attendance_report():
 
 # ---------------------------------------------------------------- المستخدمين
 
+# أنواع الحسابات: owner = مالك (كل المراكز)، manager = مسؤول مركز (كلشي بمركزه)، reception = موظف بصلاحيات
+ROLES = {"owner": "مالك — كل المراكز", "manager": "مسؤول مركز", "reception": "موظف (بالصلاحيات المؤشرة)"}
+
+
+def _role_of(u: User) -> str:
+    return "owner" if u.is_owner else "manager" if u.is_admin else "reception"
+
+
+def _apply_role(u: User) -> str | None:
+    """يقرا نوع الحساب ومركزه والصلاحيات من الفورم. يرجع رسالة خطأ إذا أكو مشكلة."""
+    kind = request.form.get("kind", "reception")
+    if kind not in ROLES:
+        return "اختار نوع الحساب."
+    center = _center_obj(_int(request.form.get("center_id")))
+    if kind != "owner" and center is None:
+        return "اختار مركز الحساب."
+    if u.id == g.user.id and kind != "owner":
+        return "ما تكدر تشيل صلاحية المالك عن حسابك."
+    u.role = "reception" if kind == "reception" else "admin"
+    u.center_id = None if kind == "owner" else center.id
+    u.permissions = ",".join(p for p in request.form.getlist("permissions") if p in PERMISSIONS)
+    return None
+
+
 @app.route("/users", methods=["GET", "POST"])
-@admin_required
+@owner_required
 def users():
     if request.method == "POST":
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
-        role = "admin" if request.form.get("role") == "admin" else "reception"
-        chosen = [p for p in request.form.getlist("permissions") if p in PERMISSIONS]
         if not username or len(password) < 6:
             flash("اكتب اسم مستخدم، وكلمة سر 6 أحرف أو أكثر.", "error")
         elif db.scalar(select(User).where(User.username == username)):
             flash("اسم المستخدم موجود من قبل.", "error")
         else:
-            u = User(username=username, role=role, permissions=",".join(chosen))
-            u.set_password(password)
-            db.add(u)
-            db.commit()
-            flash(f"تمت إضافة المستخدم {username}.", "success")
+            u = User(username=username)
+            error = _apply_role(u)
+            if error:
+                flash(error, "error")
+            else:
+                u.set_password(password)
+                db.add(u)
+                db.commit()
+                flash(f"تمت إضافة المستخدم {username}.", "success")
         return redirect(url_for("users"))
+    rows = db.scalars(select(User).order_by(User.center_id.is_not(None), User.center_id, User.role, User.id)).all()
     return render_template(
-        "users.html", users=db.scalars(select(User).order_by(User.id)).all(), permissions=PERMISSIONS
+        "users.html", users=rows, permissions=PERMISSIONS, roles=ROLES, role_of=_role_of, all_centers=_centers(),
     )
 
 
 @app.route("/users/<int:user_id>/permissions", methods=["POST"])
-@admin_required
+@owner_required
 def user_permissions(user_id: int):
     u = db.get(User, user_id) or abort(404)
-    if u.id == g.user.id and request.form.get("role") != "admin":
-        flash("ما تكدر تشيل صلاحية المدير عن حسابك.", "error")
+    error = _apply_role(u)
+    if error:
+        db.rollback()
+        flash(error, "error")
         return redirect(url_for("users"))
-    u.role = "admin" if request.form.get("role") == "admin" else "reception"
-    u.permissions = ",".join(p for p in request.form.getlist("permissions") if p in PERMISSIONS)
     db.commit()
-    flash(f"تم حفظ صلاحيات {u.username}.", "success")
+    flash(f"تم حفظ حساب {u.username}.", "success")
     return redirect(url_for("users"))
 
 
 @app.route("/users/<int:user_id>/password", methods=["POST"])
 @login_required
 def user_password(user_id: int):
-    if user_id != g.user.id and not g.user.is_admin:
+    if user_id != g.user.id and not g.user.is_owner:
         abort(403)
     u = db.get(User, user_id) or abort(404)
     password = request.form.get("password", "")
@@ -1093,11 +1302,11 @@ def user_password(user_id: int):
         u.set_password(password)
         db.commit()
         flash(f"تم تغيير كلمة سر {u.username}.", "success")
-    return redirect(url_for("users") if g.user.is_admin else url_for("home"))
+    return redirect(url_for("users") if g.user.is_owner else url_for("home"))
 
 
 @app.route("/users/<int:user_id>/delete", methods=["POST"])
-@admin_required
+@owner_required
 def user_delete(user_id: int):
     u = db.get(User, user_id) or abort(404)
     if u.id == g.user.id:
@@ -1107,6 +1316,136 @@ def user_delete(user_id: int):
         db.commit()
         flash(f"تم حذف المستخدم {u.username}.", "success")
     return redirect(url_for("users"))
+
+
+# ---------------------------------------------------------------- المراكز
+
+@app.route("/centers", methods=["GET", "POST"])
+@owner_required
+def centers_page():
+    if request.method == "POST":
+        cid = _int(request.form.get("center_id"))
+        c = db.get(Center, cid) if cid else Center()
+        if c is None:
+            abort(404)
+        name = request.form.get("name", "").strip()
+        if not name:
+            flash("اكتب اسم المركز.", "error")
+        elif db.scalar(select(Center).where(Center.name == name, Center.id != (c.id or 0))):
+            flash("أكو مركز بنفس الاسم.", "error")
+        else:
+            c.name = name
+            if not c.id:
+                db.add(c)
+            db.commit()
+            flash(f"تم حفظ المركز: {c.name}.", "success")
+        return redirect(url_for("centers_page"))
+    rows = db.scalars(select(Center).order_by(Center.id)).all()
+    counts = {
+        c.id: {
+            "users": db.scalar(select(func.count(User.id)).where(User.center_id == c.id)),
+            "employees": db.scalar(select(func.count(Employee.id)).where(Employee.center_id == c.id, Employee.active.is_(True))),
+        }
+        for c in rows
+    }
+    return render_template(
+        "centers.html", rows=rows, counts=counts,
+        can_import=DATABASE_URL.startswith("sqlite:///") and _system_is_empty(),
+    )
+
+
+# ---------------------------------------------------------------- نقل البيانات القديمة
+
+def _system_is_empty() -> bool:
+    """النقل مسموح بس على سيرفر جديد (ما بيه مرضى ولا استمارات ولا فلوس)، حتى ما تنمسح بيانات."""
+    return not any(db.scalar(select(func.count(m.id))) for m in (Patient, Invoice, Payment, Expense, Employee))
+
+
+_PHOTO_NAME = re.compile(r"^[A-Za-z0-9_.-]+\.jpg$")
+
+
+def _import_upload(upload) -> str | None:
+    """ملف reception.db، أو zip لمجلد data كامل (القاعدة + صور المرضى والحضور). يرجع رسالة خطأ أو None."""
+    raw = upload.read()
+    photos: dict[Path, bytes] = {}
+    if raw[:4] == b"PK\x03\x04":
+        try:
+            zf = zipfile.ZipFile(io.BytesIO(raw))
+        except zipfile.BadZipFile:
+            return "ملف الـ zip خربان."
+        db_bytes = None
+        for info in zf.infolist():
+            parts = [p for p in info.filename.replace("\\", "/").split("/") if p]
+            if info.is_dir() or not parts:
+                continue
+            if parts[-1] == "reception.db":
+                db_bytes = zf.read(info)
+            elif len(parts) >= 2 and parts[-2] in ("patient_photos", "attendance_photos") and _PHOTO_NAME.match(parts[-1]):
+                folder = PATIENT_PHOTO_DIR if parts[-2] == "patient_photos" else PHOTO_DIR
+                photos[folder / parts[-1]] = zf.read(info)
+        if db_bytes is None:
+            return "ما لكيت reception.db داخل الـ zip. اضغط مجلد data كله."
+        raw = db_bytes
+    if raw[:16] != b"SQLite format 3\x00":
+        return "هذا مو ملف قاعدة بيانات النظام (reception.db)."
+    with tempfile.TemporaryDirectory() as tmp:
+        src_path = Path(tmp) / "old.db"
+        src_path.write_bytes(raw)
+        src = sqlite3.connect(src_path)
+        try:
+            tables = {r[0] for r in src.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if not {"patients", "users", "invoices"} <= tables:
+                return "هذا مو ملف قاعدة بيانات النظام (reception.db)."
+            # backup يكتب فوق نفس ملف القاعدة، فالنظام والبوت يشوفون البيانات الجديدة بدون إعادة تشغيل
+            db.remove()
+            engine.dispose()
+            dst = sqlite3.connect(DATABASE_URL.removeprefix("sqlite:///"))
+            try:
+                src.backup(dst)
+            finally:
+                dst.close()
+        finally:
+            src.close()
+    for path, data in photos.items():
+        path.write_bytes(data)
+    init_db()  # يضيف أعمدة المراكز للقاعدة القديمة، وكل بياناتها تصير للمركز الأول
+    return None
+
+
+@app.route("/centers/import", methods=["GET", "POST"])
+@owner_required
+def import_data():
+    if not DATABASE_URL.startswith("sqlite:///"):
+        abort(404)
+    if not _system_is_empty():
+        flash("النظام بيه بيانات، فالنقل ما يصير حتى ما تنمسح. النقل يصير مرة وحدة على سيرفر جديد.", "error")
+        return redirect(url_for("centers_page"))
+    if request.method == "POST":
+        upload = request.files.get("file")
+        if not upload or not upload.filename:
+            flash("اختار الملف أول.", "error")
+            return redirect(url_for("import_data"))
+        error = _import_upload(upload)
+        if error:
+            flash(error, "error")
+            return redirect(url_for("import_data"))
+        session.clear()
+        flash("✅ انتقلت البيانات القديمة كلها للمركز الأول. ادخل بحسابك القديم (نفس اسم المستخدم وكلمة السر اللي جانت بالبي سي).", "success")
+        return redirect(url_for("login"))
+    return render_template("import.html")
+
+
+@app.route("/centers/<int:center_id>/toggle", methods=["POST"])
+@owner_required
+def center_toggle(center_id: int):
+    c = db.get(Center, center_id) or abort(404)
+    if c.active and len(_centers()) == 1:
+        flash("لازم يبقى مركز واحد شغّال على الأقل.", "error")
+    else:
+        c.active = not c.active
+        db.commit()
+        flash(f"{c.name}: {'رجع شغّال' if c.active else 'توقف (بياناته تبقى محفوظة)'}.", "success")
+    return redirect(url_for("centers_page"))
 
 
 from . import cards, clinic, expenses, pdf_report, telegram_web  # noqa: E402,F401  (الاستمارة، المرضى، المواعيد، الصرفيات، تقرير PDF، التليكرام)

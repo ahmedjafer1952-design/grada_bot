@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='paper.css') }}">
 </head>
 <body class="paper-page">
-{% from "_paper.html" import paper_logo, toolbar %}
+{% from "_paper.html" import paper_logo, toolbar with context %}
 {{ toolbar(user) }}
 
 <div class="paper-wrap">

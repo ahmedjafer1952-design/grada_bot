@@ -16,6 +16,15 @@
     <div class="field"><label>الراتب الشهري (د.ع)</label><input name="salary" type="number" min="0" value="{{ val('salary', 0) }}"></div>
     <div class="field"><label>تاريخ التعيين</label><input name="hire_date" type="date" value="{{ val('hire_date') }}"></div>
     <div class="field"><label>رقم الموظف بجهاز البصمة (للمستقبل)</label><input name="device_user_id" value="{{ val('device_user_id') }}" dir="ltr"></div>
+    {% if user.is_owner %}
+    {% set chosen = (form.get('center_id') or (emp.center_id if emp else (center.id if center else ''))) | string %}
+    <div class="field"><label>المركز اللي يداوم بيه *</label>
+      <select name="center_id" required>
+        <option value="">اختار المركز</option>
+        {% for c in centers %}<option value="{{ c.id }}" {{ 'selected' if chosen == c.id|string }}>{{ c.name }}</option>{% endfor %}
+      </select>
+    </div>
+    {% endif %}
   </div>
   <label style="display:flex;gap:8px;align-items:center;color:var(--text);margin-bottom:12px">
     <input type="checkbox" name="is_therapist" value="1" style="width:auto"

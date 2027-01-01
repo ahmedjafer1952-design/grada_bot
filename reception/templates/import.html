@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}نقل البيانات القديمة{% endblock %}
+{% block content %}
+<h1>نقل البيانات القديمة من البي سي</h1>
+<div class="card">
+  <p>هذا ينقل كل شي من النظام القديم (المرضى، الاستمارات، الفلوس، الموظفين، الحضور، الصور، والحسابات) للسيرفر،
+    وكله يصير على <b>المركز الأول</b>. يصير مرة وحدة بس، على سيرفر جديد.</p>
+  <ol>
+    <li>بالبي سي القديم: سكّر النظام (من أيقونة «إيقاف» أو أعد تشغيل البي سي).</li>
+    <li>افتح مجلد التنصيب (مثلاً <code dir="ltr">A:\AmirReception</code>)، كليك يمين على مجلد <b>data</b> ← «إرسال إلى» ← «مجلد مضغوط (zip)».</li>
+    <li>اختار ملف الـ zip هنا واضغط «نقل».</li>
+  </ol>
+  <p class="muted">بعد النقل، حسابات الدخول ترجع نفس حسابات البي سي القديم (نفس الأسماء وكلمات السر).</p>
+  <form method="post" enctype="multipart/form-data" class="filters" onsubmit="this.querySelector('button').disabled=true; this.querySelector('button').textContent='جاري النقل…'">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input type="file" name="file" accept=".zip,.db" required>
+    <button class="btn">نقل</button>
+  </form>
+</div>
+{% endblock %}

@@ -7,8 +7,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from .app import (
-    PATIENT_PHOTO_DIR, _date, _int, _jpeg_bytes, _set_paid, _suggestions, admin_required, app, db, login_required, require,
-    STORE_NAME, wa_link, wa_phone,
+    PATIENT_PHOTO_DIR, _date, _int, _jpeg_bytes, _set_paid, _suggestions, admin_required, app, check_center, db,
+    login_required, require, scoped, STORE_NAME, wa_link, wa_phone, write_center,
 )
 from .models import Appointment, Invoice, InvoiceItem, Patient, TreatmentCard, Visit
 
@@ -78,7 +78,10 @@ def _fill_card(card: TreatmentCard, patient: Patient) -> str | None:
     # الفاتورة: بند واحد = الجلسات بسعر الجلسة، وتنضاف لرصيد جلسات المريض
     inv = card.invoice
     if inv is None:
-        inv = Invoice(paid=0, created_by=g.user.username, created_at=datetime.combine(card.day, datetime.now().time()))
+        inv = Invoice(
+            paid=0, created_by=g.user.username, center_id=card.center_id,
+            created_at=datetime.combine(card.day, datetime.now().time()),
+        )
         card.invoice = inv
     inv.patient = patient
     inv.customer_name, inv.customer_phone = patient.name, patient.phone
@@ -146,7 +149,7 @@ def card_new():
     """استمارة جديدة. ?patient_id= لمراجع قديم، أو ?name= من البحث لمراجع جديد."""
     patient = db.get(Patient, _int(request.args.get("patient_id"))) if request.args.get("patient_id") else None
     if request.method == "POST":
-        card = TreatmentCard(created_by=g.user.username)
+        card = TreatmentCard(created_by=g.user.username, center_id=write_center())
         target = patient or Patient()
         error = _fill_card(card, target)
         if error:
@@ -200,6 +203,7 @@ def card_circle(card_id: int):
         db.add(Visit(
             patient_id=card.patient_id,
             card_id=card.id,
+            center_id=write_center(card.center_id),
             at=datetime.now().replace(microsecond=0),
             created_by=g.user.username,
         ))
@@ -226,6 +230,7 @@ def card_pay(card_id: int):
 @admin_required
 def card_delete(card_id: int):
     card = db.get(TreatmentCard, card_id) or abort(404)
+    check_center(card.center_id)
     name = card.patient.name
     for v in list(card.visits):
         db.delete(v)
@@ -272,12 +277,13 @@ def _followup_rows(min_days: int) -> tuple[list[dict], int]:
     booked = set(db.scalars(
         select(Appointment.patient_id).where(Appointment.status == "booked", Appointment.start >= now)
     ))
-    cards = db.scalars(
+    cards = db.scalars(scoped(
         select(TreatmentCard)
         .options(selectinload(TreatmentCard.visits), selectinload(TreatmentCard.patient), selectinload(TreatmentCard.invoice))
         .where(TreatmentCard.sessions_count > 0)
-        .order_by(TreatmentCard.id.desc())
-    ).all()
+        .order_by(TreatmentCard.id.desc()),
+        TreatmentCard.center_id,
+    )).all()
     rows, seen, quiet = [], set(), 0
     for card in cards:
         if card.patient_id in seen or card.completed >= card.sessions_count:

@@ -16,6 +16,7 @@
 </span>
 {%- endmacro %}
 
+{% from "_center.html" import center_picker with context %}
 {# شريط فوق الاستمارة: بحث بالاسم + روابط باقي النظام (ما يطلع بالطباعة) #}
 {% macro toolbar(user) -%}
 <div class="paper-toolbar no-print">
@@ -31,8 +32,9 @@
       ('employees', 'employees', 'الموظفين'), ('services', 'services', 'الخدمات')] if user.can(perm) %}
     <a href="{{ url_for(endpoint) }}">{{ label }}</a>
     {% endfor %}
-    {% if user.is_admin %}<a href="{{ url_for('users') }}">المستخدمين</a>{% endif %}
+    {% if user.is_owner %}<a href="{{ url_for('users') }}">المستخدمين</a><a href="{{ url_for('centers_page') }}">المراكز</a>{% endif %}
     <a href="{{ url_for('logout') }}" class="muted">خروج ({{ user.username }})</a>
   </nav>
+  {{ center_picker(user) }}
 </div>
 {%- endmacro %}

@@ -1,4 +1,5 @@
-"""منطق بوت التليكرام اللي يشترك بيه النظام والبوت: ربط حسابات المدراء، والتقارير."""
+"""منطق بوت التليكرام اللي يشترك بيه النظام والبوت: ربط حسابات المدراء، التقارير، وقفل الحسابات.
+المالك (مدير بدون مركز) يشوف كل المراكز؛ مسؤول المركز يشوف مركزه بس ويقفل حساباته."""
 import os
 import secrets
 from datetime import date, datetime, timedelta
@@ -6,7 +7,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import func, select
 
 from .app import _collected, _spent, db, money
-from .models import Attendance, Employee, LinkToken, Setting, TreatmentCard, User, Visit
+from .models import Attendance, Center, DailyClose, Employee, LinkToken, Setting, TreatmentCard, User, Visit
 
 LINK_HOURS = 24
 
@@ -76,8 +77,49 @@ def admin_for(telegram_id: str) -> User | None:
     return db.scalar(select(User).where(User.telegram_id == telegram_id, User.role == "admin"))
 
 
+def _linked_admins():
+    return select(User).where(User.role == "admin", User.telegram_id != "")
+
+
+def owner_chat_ids() -> list[str]:
+    return [u.telegram_id for u in db.scalars(_linked_admins().where(User.center_id.is_(None)))]
+
+
+def manager_chat_ids(center_id: int) -> list[str]:
+    return [u.telegram_id for u in db.scalars(_linked_admins().where(User.center_id == center_id))]
+
+
+def recipients(center_id: int) -> list[str]:
+    """اللي يوصلهم خبر عن مركز: المالكين + مسؤولين ذاك المركز (بدون تكرار)."""
+    return list(dict.fromkeys(owner_chat_ids() + manager_chat_ids(center_id)))
+
+
 def admin_chat_ids() -> list[str]:
-    return [u.telegram_id for u in db.scalars(select(User).where(User.role == "admin", User.telegram_id != ""))]
+    return [u.telegram_id for u in db.scalars(_linked_admins())]
+
+
+# ---------------------------------------------------------------- المراكز
+
+def centers() -> list[Center]:
+    return db.scalars(select(Center).where(Center.active.is_(True)).order_by(Center.id)).all()
+
+
+def center_name(center_id: int | None) -> str:
+    c = db.get(Center, center_id) if center_id else None
+    return c.name if c else "كل المراكز"
+
+
+def chosen_center(user: User) -> int | None:
+    """مسؤول المركز = مركزه دائماً. المالك = المركز اللي اختاره بالبوت (فارغ = كل المراكز)."""
+    if user.center_id:
+        return user.center_id
+    cid = get_setting(f"bot_center:{user.telegram_id}")
+    c = db.get(Center, int(cid)) if cid.isdigit() else None
+    return c.id if c and c.active else None
+
+
+def choose_center(user: User, center_id: int | None) -> None:
+    set_setting(f"bot_center:{user.telegram_id}", str(center_id or ""))
 
 
 # ---------------------------------------------------------------- التقارير
@@ -87,42 +129,155 @@ def _day_bounds(day: date) -> tuple[datetime, datetime]:
     return start, start + timedelta(days=1)
 
 
-def day_report(day: date) -> str:
+def _only(stmt, column, center_id):
+    return stmt.where(column == center_id) if center_id else stmt
+
+
+def day_numbers(day: date, center_id: int | None) -> dict:
     start, end = _day_bounds(day)
-    collected = _collected(start, end)
-    spent = _spent(day, day)
-    visits = db.scalars(select(Visit).where(Visit.at >= start, Visit.at < end)).all()
-    new_cards = db.scalar(select(func.count(TreatmentCard.id)).where(TreatmentCard.created_at >= start, TreatmentCard.created_at < end))
-    present = db.scalar(select(func.count(Attendance.id)).where(Attendance.day == day, Attendance.check_in.is_not(None)))
-    active = db.scalar(select(func.count(Employee.id)).where(Employee.active.is_(True)))
+    visits = db.scalars(_only(select(Visit).where(Visit.at >= start, Visit.at < end), Visit.center_id, center_id)).all()
+    return {
+        "collected": _collected(start, end, center_id),
+        "spent": _spent(day, day, center_id),
+        "patients": len({v.patient_id for v in visits}),
+        "sessions": len(visits),
+        "new_cards": db.scalar(_only(
+            select(func.count(TreatmentCard.id)).where(TreatmentCard.created_at >= start, TreatmentCard.created_at < end),
+            TreatmentCard.center_id, center_id,
+        )),
+        "present": db.scalar(_only(
+            select(func.count(Attendance.id)).where(Attendance.day == day, Attendance.check_in.is_not(None)),
+            Attendance.center_id, center_id,
+        )),
+        "active": db.scalar(_only(select(func.count(Employee.id)).where(Employee.active.is_(True)), Employee.center_id, center_id)),
+    }
+
+
+def _net_line(collected: int, spent: int) -> str:
+    return f"{'✅' if collected >= spent else '🔻'} الصافي: <b>{money(collected - spent)}</b>"
+
+
+def close_of(center_id: int, day: date) -> DailyClose | None:
+    return db.scalar(select(DailyClose).where(DailyClose.center_id == center_id, DailyClose.day == day))
+
+
+def day_report(day: date, center_id: int | None = None) -> str:
+    n = day_numbers(day, center_id)
     title = "اليوم" if day == date.today() else ("أمس" if day == date.today() - timedelta(days=1) else day.isoformat())
-    return (
-        f"📊 <b>ملخص {title}</b> — {day:%Y/%m/%d}\n\n"
-        f"💰 الدخل: <b>{money(collected)}</b>\n"
-        f"🧾 الفواتير: <b>{money(spent)}</b>\n"
-        f"{'✅' if collected >= spent else '🔻'} الصافي: <b>{money(collected - spent)}</b>\n\n"
-        f"👥 المراجعين: {len({v.patient_id for v in visits})}\n"
-        f"💆 الجلسات: {len(visits)}\n"
-        f"📝 استمارات جديدة: {new_cards}\n"
-        f"🧑‍⚕️ الموظفين الحاضرين: {present} من {active}"
+    text = (
+        f"📊 <b>ملخص {title}</b> — {day:%Y/%m/%d}\n🏥 {center_name(center_id)}\n\n"
+        f"💰 الدخل: <b>{money(n['collected'])}</b>\n"
+        f"🧾 الفواتير: <b>{money(n['spent'])}</b>\n"
+        f"{_net_line(n['collected'], n['spent'])}\n\n"
+        f"👥 المراجعين: {n['patients']}\n"
+        f"💆 الجلسات: {n['sessions']}\n"
+        f"📝 استمارات جديدة: {n['new_cards']}\n"
+        f"🧑‍⚕️ الموظفين الحاضرين: {n['present']} من {n['active']}"
     )
+    if center_id:
+        closed = close_of(center_id, day)
+        if closed:
+            text += f"\n🔒 الحسابات مقفولة الساعة {_hm(closed.closed_at)} ({closed.closed_by})"
+        return text
+    if len(centers()) > 1:
+        text += "\n\n<b>كل مركز:</b>"
+        for c in centers():
+            m = day_numbers(day, c.id)
+            lock = "🔒" if close_of(c.id, day) else "🔓"
+            text += (f"\n{lock} <b>{c.name}</b>: دخل {money(m['collected'])} · فواتير {money(m['spent'])}"
+                     f" · صافي {money(m['collected'] - m['spent'])} · {m['sessions']} جلسة")
+        text += "\n\n🔒 = قفل حساباته · 🔓 = بعده ما قفل"
+    return text
 
 
-def month_report(today: date) -> str:
+def month_report(today: date, center_id: int | None = None) -> str:
     first = today.replace(day=1)
     start, end = _day_bounds(first)[0], _day_bounds(today)[1]
-    collected = _collected(start, end)
-    spent = _spent(first, today)
-    visits = db.scalar(select(func.count(Visit.id)).where(Visit.at >= start, Visit.at < end))
-    new_cards = db.scalar(select(func.count(TreatmentCard.id)).where(TreatmentCard.created_at >= start, TreatmentCard.created_at < end))
-    return (
-        f"🗓 <b>هذا الشهر</b> — من {first:%m/%d} لحد {today:%m/%d}\n\n"
+
+    def numbers(cid):
+        return (
+            _collected(start, end, cid), _spent(first, today, cid),
+            db.scalar(_only(select(func.count(Visit.id)).where(Visit.at >= start, Visit.at < end), Visit.center_id, cid)),
+            db.scalar(_only(
+                select(func.count(TreatmentCard.id)).where(TreatmentCard.created_at >= start, TreatmentCard.created_at < end),
+                TreatmentCard.center_id, cid,
+            )),
+        )
+
+    collected, spent, visits, new_cards = numbers(center_id)
+    text = (
+        f"🗓 <b>هذا الشهر</b> — من {first:%m/%d} لحد {today:%m/%d}\n🏥 {center_name(center_id)}\n\n"
         f"💰 الدخل: <b>{money(collected)}</b>\n"
         f"🧾 الفواتير: <b>{money(spent)}</b>\n"
-        f"{'✅' if collected >= spent else '🔻'} الصافي: <b>{money(collected - spent)}</b>\n\n"
+        f"{_net_line(collected, spent)}\n\n"
         f"💆 الجلسات: {visits}\n"
         f"📝 استمارات جديدة: {new_cards}"
     )
+    if not center_id and len(centers()) > 1:
+        text += "\n\n<b>كل مركز:</b>"
+        for c in centers():
+            inc, exp, n, _ = numbers(c.id)
+            text += f"\n• <b>{c.name}</b>: دخل {money(inc)} · فواتير {money(exp)} · صافي {money(inc - exp)} · {n} جلسة"
+    return text
+
+
+# ---------------------------------------------------------------- قفل الحسابات
+
+def close_preview(center_id: int, day: date) -> str:
+    n = day_numbers(day, center_id)
+    old = close_of(center_id, day)
+    text = (
+        f"🔒 <b>قفل حسابات {day:%Y/%m/%d}</b>\n🏥 {center_name(center_id)}\n\n"
+        f"💰 الدخل (المقبوض): <b>{money(n['collected'])}</b>\n"
+        f"🧾 الفواتير (الصرفيات): <b>{money(n['spent'])}</b>\n"
+        f"💵 اللي لازم يكون بالصندوق: <b>{money(n['collected'] - n['spent'])}</b>\n\n"
+        f"👥 المراجعين: {n['patients']} · 💆 الجلسات: {n['sessions']}\n\n"
+    )
+    if old:
+        text += f"⚠️ الحسابات مقفولة من قبل الساعة {_hm(old.closed_at)}. إذا تقفل مرة ثانية تتحدث الأرقام.\n\n"
+    return text + "تأكد إن الفلوس اللي بالصندوق نفس المبلغ، وبعدين اضغط «أقفل»."
+
+
+def close_day(center_id: int, day: date, by: str) -> tuple[DailyClose, DailyClose | None]:
+    """يحفظ القفل (أو يحدّثه). يرجع (القفل، نسخة الأرقام القديمة إذا كان مقفول من قبل)."""
+    n = day_numbers(day, center_id)
+    rec = close_of(center_id, day)
+    old = None
+    if rec is None:
+        rec = DailyClose(center_id=center_id, day=day)
+        db.add(rec)
+    else:
+        old = DailyClose(collected=rec.collected, spent=rec.spent, closed_at=rec.closed_at, closed_by=rec.closed_by)
+    rec.collected, rec.spent, rec.sessions, rec.patients = n["collected"], n["spent"], n["sessions"], n["patients"]
+    rec.closed_by, rec.closed_at = by, datetime.now().replace(microsecond=0)
+    db.commit()
+    return rec, old
+
+
+def close_notice(rec: DailyClose, old: DailyClose | None) -> str:
+    text = (
+        f"🔒 <b>{center_name(rec.center_id)}</b> قفل حسابات {rec.day:%Y/%m/%d}\n"
+        f"👤 {rec.closed_by} — الساعة {_hm(rec.closed_at)}\n\n"
+        f"💰 الدخل: <b>{money(rec.collected)}</b>\n"
+        f"🧾 الفواتير: <b>{money(rec.spent)}</b>\n"
+        f"{_net_line(rec.collected, rec.spent)}\n"
+        f"👥 {rec.patients} مراجع · 💆 {rec.sessions} جلسة"
+    )
+    if old:
+        diff = rec.net - old.net
+        text += f"\n\n♻️ قفل مرة ثانية (قبل كان الصافي {money(old.net)}" + (f"، الفرق {diff:+,} د.ع" if diff else "، بدون فرق") + ")"
+    return text
+
+
+def closes_status(day: date) -> str:
+    lines = [f"🔒 <b>قفل الحسابات — {day:%Y/%m/%d}</b>\n"]
+    for c in centers():
+        rec = close_of(c.id, day)
+        if rec:
+            lines.append(f"✅ <b>{c.name}</b> — {_hm(rec.closed_at)} ({rec.closed_by}) · صافي {money(rec.net)}")
+        else:
+            lines.append(f"⏳ <b>{c.name}</b> — بعده ما قفل")
+    return "\n".join(lines)
 
 
 def _at(day: date, hhmm: str) -> datetime:
@@ -147,11 +302,19 @@ def _hm(t: datetime | None) -> str:
     return t.strftime("%I:%M").lstrip("0") + (" ص" if t.hour < 12 else " م") if t else "—"
 
 
-def attendance_report(day: date) -> str:
-    emps = db.scalars(select(Employee).where(Employee.active.is_(True)).order_by(Employee.name)).all()
+def attendance_report(day: date, center_id: int | None = None) -> str:
+    emps = db.scalars(_only(
+        select(Employee).where(Employee.active.is_(True)).order_by(Employee.center_id, Employee.name),
+        Employee.center_id, center_id,
+    )).all()
     recs = {r.employee_id: r for r in db.scalars(select(Attendance).where(Attendance.day == day))}
-    lines = [f"🧑‍⚕️ <b>حضور {day:%Y/%m/%d}</b> — الدوام {SHIFT_START} لحد {SHIFT_END}\n"]
+    lines = [f"🧑‍⚕️ <b>حضور {day:%Y/%m/%d}</b> — الدوام {SHIFT_START} لحد {SHIFT_END}\n🏥 {center_name(center_id)}"]
+    group = not center_id and len(centers()) > 1
+    current = None
     for e in emps:
+        if group and e.center_id != current:
+            current = e.center_id
+            lines.append(f"\n<b>{center_name(current)}</b>")
         r = recs.get(e.id)
         if r is None or r.check_in is None:
             lines.append(f"❌ {e.name} — غايب")
@@ -165,9 +328,10 @@ def attendance_report(day: date) -> str:
     return "\n".join(lines) if emps else "ما أكو موظفين."
 
 
-def absent_today(day: date) -> list[Employee]:
+def absent_today(day: date, center_id: int | None = None) -> list[Employee]:
     present = {r.employee_id for r in db.scalars(select(Attendance).where(Attendance.day == day))}
-    return [e for e in db.scalars(select(Employee).where(Employee.active.is_(True)).order_by(Employee.name)) if e.id not in present]
+    emps = db.scalars(_only(select(Employee).where(Employee.active.is_(True)).order_by(Employee.name), Employee.center_id, center_id))
+    return [e for e in emps if e.id not in present]
 
 
 def new_attendance_events(since: datetime) -> list[tuple[datetime, str, Attendance]]:

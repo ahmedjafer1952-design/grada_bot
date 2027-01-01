@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 {% from "_logo.html" import logo %}
+{% from "_center.html" import center_picker with context %}
 <body class="{% block body_class %}{% endblock %}">
 {% if user %}
 <header class="topbar">
@@ -27,9 +28,15 @@
       ('services', 'services', 'الخدمات', 'service')] if user.can(perm) %}
     <a href="{{ url_for(endpoint) }}" class="{{ 'active' if ep.startswith(prefix) }}">{{ label }}</a>
     {% endfor %}
-    {% if user.is_admin %}<a href="{{ url_for('users') }}" class="{{ 'active' if ep.startswith('user') }}">المستخدمين والصلاحيات</a>{% endif %}
+    {% if user.is_owner %}
+    <a href="{{ url_for('users') }}" class="{{ 'active' if ep.startswith('user') }}">المستخدمين والصلاحيات</a>
+    <a href="{{ url_for('centers_page') }}" class="{{ 'active' if ep.startswith('center') }}">المراكز</a>
+    {% elif user.is_admin %}
+    <a href="{{ url_for('admin_telegram') }}" class="{{ 'active' if ep == 'admin_telegram' }}">📲 تليكرامي</a>
+    {% endif %}
     <a href="{{ url_for('checkin', back=request.full_path.rstrip('?')) }}" class="nav-checkin">📸 تسجيل حضور</a>
   </nav>
+  {{ center_picker(user) }}
   <div class="who">{{ user.username }} <a href="{{ url_for('logout') }}">خروج</a></div>
 </header>
 {% endif %}

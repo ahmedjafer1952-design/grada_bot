@@ -17,7 +17,7 @@
     <tr><th>الموظف</th><th>الحالة</th><th>الحضور</th><th>الانصراف</th><th class="num">الساعات</th>{% if user.is_admin %}<th>تعديل يدوي</th>{% endif %}</tr>
     {% for e, r in rows %}
     <tr>
-      <td>{{ e.name }}<div class="muted">{{ e.job_title }}</div></td>
+      <td>{{ e.name }}<div class="muted">{{ e.job_title }}{% if multi_center and not center %} · {{ e.center.name }}{% endif %}</div></td>
       <td>
         {% if not r %}<span class="badge red">غايب</span>
         {% elif not r.check_out %}<span class="badge green">حاضر</span>

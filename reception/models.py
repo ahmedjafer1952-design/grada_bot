@@ -36,8 +36,42 @@ PERMISSIONS = {
 LEGACY_RECEPTION = ["card", "money", "appointments", "patients", "expenses", "attendance", "summary"]
 
 
+class Center(Base):
+    """مركز من مراكز الأمير. المرضى مشتركين بين المراكز، والباقي (الفلوس، الموظفين، المواعيد) لكل مركز."""
+
+    __tablename__ = "centers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), unique=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class DailyClose(Base):
+    """قفل حسابات يوم لمركز: مسؤول المركز يقفله من البوت، والأرقام تنحفظ مثل ما كانت لحظة القفل."""
+
+    __tablename__ = "daily_closes"
+    __table_args__ = (UniqueConstraint("center_id", "day"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    center_id: Mapped[int] = mapped_column(ForeignKey("centers.id"), index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    collected: Mapped[int] = mapped_column(Integer, default=0)
+    spent: Mapped[int] = mapped_column(Integer, default=0)
+    sessions: Mapped[int] = mapped_column(Integer, default=0)
+    patients: Mapped[int] = mapped_column(Integer, default=0)
+    closed_by: Mapped[str] = mapped_column(String(80), default="")
+    closed_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+    center: Mapped[Center] = relationship()
+
+    @property
+    def net(self) -> int:
+        return self.collected - self.spent
+
+
 class User(Base):
-    """حسابات الدخول للنظام. admin = المدير (كل الصلاحيات)، reception = موظف الاستقبال."""
+    """حسابات الدخول للنظام. admin = المدير (كل الصلاحيات)، reception = موظف الاستقبال.
+    center_id فارغ ويا admin = مالك يشوف كل المراكز؛ admin ويا مركز = مسؤول ذاك المركز بس."""
 
     __tablename__ = "users"
 
@@ -49,7 +83,10 @@ class User(Base):
     permissions: Mapped[str | None] = mapped_column(Text, nullable=True, default="")
     # تليكرام المدير: توصله التقارير والإشعارات من بوت المركز
     telegram_id: Mapped[str] = mapped_column(String(32), default="", server_default="")
+    center_id: Mapped[int | None] = mapped_column(ForeignKey("centers.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+    center: Mapped[Center | None] = relationship()
 
     def set_password(self, password: str) -> None:
         self.password_hash = generate_password_hash(password)
@@ -60,6 +97,11 @@ class User(Base):
     @property
     def is_admin(self) -> bool:
         return self.role == "admin"
+
+    @property
+    def is_owner(self) -> bool:
+        """المالك (هاني وشاهين): مدير بدون مركز، يشوف كل المراكز ويدير الحسابات."""
+        return self.is_admin and self.center_id is None
 
     @property
     def permission_set(self) -> set[str]:
@@ -74,6 +116,8 @@ class Employee(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(120))
+    # المركز اللي يداوم بيه
+    center_id: Mapped[int] = mapped_column(ForeignKey("centers.id"), default=1, server_default="1", index=True)
     phone: Mapped[str] = mapped_column(String(30), default="")
     job_title: Mapped[str] = mapped_column(String(80), default="")
     salary: Mapped[int] = mapped_column(Integer, default=0)
@@ -92,6 +136,7 @@ class Employee(Base):
     attendance: Mapped[list["Attendance"]] = relationship(
         back_populates="employee", cascade="all, delete-orphan"
     )
+    center: Mapped[Center] = relationship()
 
     def set_pin(self, pin: str) -> None:
         self.pin_hash = generate_password_hash(pin)
@@ -109,6 +154,8 @@ class Attendance(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"))
     day: Mapped[date] = mapped_column(Date, index=True)
+    # المركز اللي سجّل بيه حضوره
+    center_id: Mapped[int] = mapped_column(ForeignKey("centers.id"), default=1, server_default="1", index=True)
     check_in: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     check_out: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # pin = سجّل برمزه، manual = سجّله المدير، device = من جهاز بصمة
@@ -118,6 +165,7 @@ class Attendance(Base):
     photo_out: Mapped[str] = mapped_column(String(80), default="", server_default="")
 
     employee: Mapped[Employee] = relationship(back_populates="attendance")
+    center: Mapped[Center] = relationship()
 
     @property
     def hours(self) -> float:
@@ -204,6 +252,7 @@ class Appointment(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"), index=True)
     therapist_id: Mapped[int | None] = mapped_column(ForeignKey("employees.id"), nullable=True)
+    center_id: Mapped[int] = mapped_column(ForeignKey("centers.id"), default=1, server_default="1", index=True)
     start: Mapped[datetime] = mapped_column(DateTime, index=True)
     duration: Mapped[int] = mapped_column(Integer, default=45)
     # booked = محجوز، done = حضر، no_show = ما حضر، cancelled = ملغي
@@ -213,6 +262,7 @@ class Appointment(Base):
 
     patient: Mapped[Patient] = relationship(back_populates="appointments")
     therapist: Mapped[Employee | None] = relationship()
+    center: Mapped[Center] = relationship()
 
     STATUS_LABELS = {"booked": "محجوز", "done": "حضر", "no_show": "ما حضر", "cancelled": "ملغي"}
 
@@ -236,6 +286,8 @@ class Visit(Base):
     appointment_id: Mapped[int | None] = mapped_column(ForeignKey("appointments.id"), nullable=True)
     # الاستمارة اللي تنحسب عليها الجلسة (دائرة من دوائرها)
     card_id: Mapped[int | None] = mapped_column(ForeignKey("treatment_cards.id"), nullable=True, index=True)
+    # المركز اللي انعملت بيه الجلسة (المريض يكدر يكمّل بأي مركز)
+    center_id: Mapped[int] = mapped_column(ForeignKey("centers.id"), default=1, server_default="1", index=True)
     at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, index=True)
     # درجة الألم من 0 إلى 10 حتى نتابع تحسّن المريض
     pain_level: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -245,6 +297,7 @@ class Visit(Base):
 
     patient: Mapped[Patient] = relationship(back_populates="visits")
     therapist: Mapped[Employee | None] = relationship()
+    center: Mapped[Center] = relationship()
 
 
 class TreatmentCard(Base):
@@ -256,6 +309,7 @@ class TreatmentCard(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"), index=True)
     invoice_id: Mapped[int | None] = mapped_column(ForeignKey("invoices.id"), nullable=True)
+    center_id: Mapped[int] = mapped_column(ForeignKey("centers.id"), default=1, server_default="1", index=True)
     day: Mapped[date] = mapped_column(Date, default=date.today)
     session_price: Mapped[int] = mapped_column(Integer, default=0)
     sessions_count: Mapped[int] = mapped_column(Integer, default=0)
@@ -267,6 +321,7 @@ class TreatmentCard(Base):
     followed_up_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     patient: Mapped[Patient] = relationship(back_populates="cards")
+    center: Mapped[Center] = relationship()
     invoice: Mapped["Invoice | None"] = relationship(cascade="all, delete-orphan", single_parent=True)
     visits: Mapped[list["Visit"]] = relationship(order_by="Visit.at")
 
@@ -285,6 +340,7 @@ class Invoice(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     number: Mapped[str] = mapped_column(String(30), unique=True, default="")
     patient_id: Mapped[int | None] = mapped_column(ForeignKey("patients.id"), nullable=True, index=True)
+    center_id: Mapped[int] = mapped_column(ForeignKey("centers.id"), default=1, server_default="1", index=True)
     customer_name: Mapped[str] = mapped_column(String(120))
     customer_phone: Mapped[str] = mapped_column(String(30), default="")
     customer_area: Mapped[str] = mapped_column(String(80), default="", server_default="", index=True)
@@ -303,6 +359,7 @@ class Invoice(Base):
         back_populates="invoice", cascade="all, delete-orphan", order_by="Payment.id"
     )
     patient: Mapped[Patient | None] = relationship(back_populates="invoices")
+    center: Mapped[Center] = relationship()
 
     @property
     def subtotal(self) -> int:
@@ -352,6 +409,8 @@ class Payment(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     invoice_id: Mapped[int] = mapped_column(ForeignKey("invoices.id"))
+    # المركز اللي استلم الفلوس (ممكن غير مركز الفاتورة إذا المريض دفع بمركز ثاني)
+    center_id: Mapped[int] = mapped_column(ForeignKey("centers.id"), default=1, server_default="1", index=True)
     amount: Mapped[int] = mapped_column(Integer)
     paid_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, index=True)
     received_by: Mapped[str] = mapped_column(String(50), default="")
@@ -366,11 +425,14 @@ class Expense(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     day: Mapped[date] = mapped_column(Date, default=date.today, index=True)
+    center_id: Mapped[int] = mapped_column(ForeignKey("centers.id"), default=1, server_default="1", index=True)
     category: Mapped[str] = mapped_column(String(80), default="", index=True)
     description: Mapped[str] = mapped_column(Text, default="")
     amount: Mapped[int] = mapped_column(Integer, default=0)
     created_by: Mapped[str] = mapped_column(String(50), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+    center: Mapped[Center] = relationship()
 
 
 class Setting(Base):

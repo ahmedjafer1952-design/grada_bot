@@ -7,7 +7,7 @@ import qrcode.image.svg
 from flask import abort, flash, g, redirect, render_template, request, url_for
 
 from . import telegram_core as core
-from .app import admin_required, app, db
+from .app import admin_required, app, db, owner_required
 from .models import User
 
 
@@ -37,21 +37,22 @@ def _link_page(title: str, who: str, kind: str, target_id: int, back: str):
 @app.route("/users/telegram", methods=["GET", "POST"])
 @admin_required
 def admin_telegram():
+    back = url_for("users") if g.user.is_owner else url_for("home")
     if request.method == "POST":
         g.user.telegram_id = ""
         db.commit()
         flash("تم فك ربط تليكرامك. ما راح توصلك تقارير.", "success")
-        return redirect(url_for("users"))
-    return _link_page("ربط تليكرامي (للتقارير)", g.user.username, "admin", g.user.id, url_for("users"))
+        return redirect(back)
+    return _link_page("ربط تليكرامي (للتقارير)", g.user.username, "admin", g.user.id, back)
 
 
 @app.route("/users/<int:user_id>/telegram", methods=["GET", "POST"])
-@admin_required
+@owner_required
 def user_telegram(user_id: int):
     """ربط تليكرام أي مدير (مو بس الحساب الحالي)، حتى توصل التقارير لكل المدراء."""
     u = db.get(User, user_id) or abort(404)
     if not u.is_admin:
-        flash("التقارير توصل للمدراء بس. خلّي الحساب مدير أول.", "error")
+        flash("البوت للمالكين ومسؤولين المراكز بس. غيّر نوع الحساب أول.", "error")
         return redirect(url_for("users"))
     if request.method == "POST":
         u.telegram_id = ""

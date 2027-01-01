@@ -15,14 +15,46 @@
     {% endif %}
   </div>
 </div>
-<p class="muted">أشّر الواجهات اللي يشوفها كل مستخدم واضغط «حفظ الصلاحيات». الواجهة غير المؤشرة ما تطلعله بالقائمة وما يكدر يفتحها.
-  المدير يشوف كلشي، والحذف والتعديل على الصرفيات والجلسات وإدارة المستخدمين للمدير بس.</p>
+<ul class="muted" style="margin-top:0">
+  <li><b>مالك</b>: يشوف كل المراكز ويختار مركز من فوك، ويدير الحسابات والمراكز. بالبوت يشوف كل المراكز.</li>
+  <li><b>مسؤول مركز</b>: يشوف كلشي بمركزه بس. بالبوت توصله تقارير وحضور مركزه، ويقفل حسابات اليوم.</li>
+  <li><b>موظف</b>: يشوف بس الواجهات المؤشرة، بمركزه.</li>
+</ul>
+
+{% macro role_fields(u, prefix) -%}
+  {% set kind = role_of(u) if u else 'reception' %}
+  <div class="grid" style="margin-bottom:8px">
+    <div class="field"><label>نوع الحساب</label>
+      <select name="kind" class="kind-select" {{ 'disabled' if u and u.id == user.id }}>
+        {% for key, label in roles.items() %}<option value="{{ key }}" {{ 'selected' if key == kind }}>{{ label }}</option>{% endfor %}
+      </select>
+      {% if u and u.id == user.id %}<input type="hidden" name="kind" value="owner">{% endif %}
+    </div>
+    <div class="field center-field" {{ 'hidden' if kind == 'owner' }}><label>المركز</label>
+      <select name="center_id">
+        <option value="">اختار المركز</option>
+        {% for c in all_centers %}<option value="{{ c.id }}" {{ 'selected' if u and u.center_id == c.id }}>{{ c.name }}</option>{% endfor %}
+      </select>
+    </div>
+  </div>
+  <div class="perm-grid" {{ 'hidden' if kind != 'reception' }}>
+    {% for key, label in permissions.items() %}
+    <label class="perm">
+      <input type="checkbox" name="permissions" value="{{ key }}" {{ 'checked' if u and key in u.permission_set }}>
+      <span>{{ label }}</span>
+    </label>
+    {% endfor %}
+  </div>
+{%- endmacro %}
 
 {% for u in users %}
 <div class="card">
   <div class="page-head" style="margin-bottom:10px">
     <h2 style="margin:0">{{ u.username }}
-      {% if u.is_admin %}<span class="badge green">مدير</span>{% else %}<span class="badge gray">مستخدم</span>{% endif %}
+      {% set kind = role_of(u) %}
+      {% if kind == 'owner' %}<span class="badge green">مالك</span>
+      {% elif kind == 'manager' %}<span class="badge blue">مسؤول {{ u.center.name }}</span>
+      {% else %}<span class="badge gray">موظف · {{ u.center.name if u.center else '—' }}</span>{% endif %}
       {% if u.id == user.id %}<span class="muted">(حسابك)</span>{% endif %}
       {% if u.is_admin %}
         {% if u.telegram_id %}<span class="badge blue">تليكرام مربوط ✓</span>{% else %}<span class="badge gray">تليكرام مو مربوط</span>{% endif %}
@@ -55,21 +87,9 @@
 
   <form method="post" action="{{ url_for('user_permissions', user_id=u.id) }}" class="perm-form">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-    <label class="perm perm-admin">
-      <input type="checkbox" name="role" value="admin" {{ 'checked' if u.is_admin }} {{ 'disabled' if u.id == user.id }}>
-      <span><b>مدير</b> — يشوف كلشي ويدير المستخدمين</span>
-    </label>
-    {% if u.id == user.id %}<input type="hidden" name="role" value="admin">{% endif %}
-    <div class="perm-grid" {{ 'hidden' if u.is_admin }}>
-      {% for key, label in permissions.items() %}
-      <label class="perm">
-        <input type="checkbox" name="permissions" value="{{ key }}" {{ 'checked' if key in u.permission_set }}>
-        <span>{{ label }}</span>
-      </label>
-      {% endfor %}
-    </div>
-    {% if not u.is_admin and not u.permission_set %}<p class="muted" style="margin:6px 0 0">⚠ هذا المستخدم ما عنده أي صلاحية بعد.</p>{% endif %}
-    {% if u.id != user.id %}<div class="actions"><button class="btn small">حفظ الصلاحيات</button></div>{% endif %}
+    {{ role_fields(u, 'u' ~ u.id) }}
+    {% if kind == 'reception' and not u.permission_set %}<p class="muted" style="margin:6px 0 0">⚠ هذا المستخدم ما عنده أي صلاحية بعد.</p>{% endif %}
+    {% if u.id != user.id %}<div class="actions"><button class="btn small">حفظ</button></div>{% endif %}
   </form>
 </div>
 {% endfor %}
@@ -81,28 +101,20 @@
     <div class="field"><label>اسم المستخدم</label><input name="username" required dir="ltr"></div>
     <div class="field"><label>كلمة السر (6 أحرف أو أكثر)</label><input name="password" type="password" minlength="6" required></div>
   </div>
-  <label class="perm perm-admin">
-    <input type="checkbox" name="role" value="admin">
-    <span><b>مدير</b> — يشوف كلشي ويدير المستخدمين</span>
-  </label>
-  <div class="perm-grid">
-    {% for key, label in permissions.items() %}
-    <label class="perm">
-      <input type="checkbox" name="permissions" value="{{ key }}">
-      <span>{{ label }}</span>
-    </label>
-    {% endfor %}
-  </div>
-  <p class="muted" style="margin:6px 0 0">إذا ما أشّرت شي، المستخدم ما يشوف أي واجهة لحد ما تحدد صلاحياته.</p>
+  {{ role_fields(none, 'new') }}
+  <p class="muted" style="margin:6px 0 0">الموظف إذا ما أشّرتله شي، ما يشوف أي واجهة لحد ما تحدد صلاحياته.</p>
   <div class="actions"><button class="btn">إضافة</button></div>
 </form>
 
 <script>
-  // إذا تأشّر «مدير»، نخفي قائمة الصلاحيات لأن المدير يشوف كلشي
+  // المالك ما إله مركز، ومسؤول المركز يشوف كلشي بمركزه، فالصلاحيات تطلع للموظف بس
   document.querySelectorAll('.perm-form').forEach(f => {
-    const admin = f.querySelector('input[name=role][type=checkbox]');
-    const grid = f.querySelector('.perm-grid');
-    admin.addEventListener('change', () => { grid.hidden = admin.checked; });
+    const kind = f.querySelector('select.kind-select');
+    const update = () => {
+      f.querySelector('.center-field').hidden = kind.value === 'owner';
+      f.querySelector('.perm-grid').hidden = kind.value !== 'reception';
+    };
+    kind.addEventListener('change', update);
   });
 </script>
 {% endblock %}

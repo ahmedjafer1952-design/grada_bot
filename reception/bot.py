@@ -1,5 +1,6 @@
 """
-بوت تليكرام مركز الأمير: تقارير الدخل والحضور وإشعاراته للمدراء.
+بوت تليكرام مراكز الأمير: تقارير الدخل والحضور وإشعاراته، وقفل الحسابات.
+المالكين يشوفون كل المراكز (ويختارون مركز)، ومسؤول كل مركز يشوف مركزه بس ويقفل حساباته.
 (الموظفين يسجّلون حضورهم من كاميرا البي سي، مو من البوت.)
 
 التشغيل:  python -m reception.bot   (من مجلد grada_bot، ويا النظام شغّال)
@@ -12,10 +13,10 @@ import os
 import sys
 from datetime import date, datetime, timedelta
 
-from telegram import KeyboardButton, ReplyKeyboardMarkup, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup, Update
 from telegram.constants import ParseMode
 from telegram.error import Conflict, InvalidToken, NetworkError
-from telegram.ext import Application, CommandHandler, ContextTypes, MessageHandler, filters
+from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
 
 from . import telegram_core as core
 from .app import PHOTO_DIR, db
@@ -32,12 +33,28 @@ LATE_TIME = os.getenv("RECEPTION_LATE_TIME", "14:30")  # تنبيه الموظف
 OFF_DAYS = {int(d) for d in os.getenv("RECEPTION_OFF_DAYS", "4").split(",") if d.strip().isdigit()}
 
 BTN_TODAY, BTN_YESTERDAY, BTN_MONTH, BTN_ATTENDANCE = "📊 اليوم", "📅 أمس", "🗓 هذا الشهر", "🧑‍⚕️ الحضور"
-ADMIN_KEYBOARD = ReplyKeyboardMarkup(
-    [[KeyboardButton(BTN_TODAY), KeyboardButton(BTN_YESTERDAY)], [KeyboardButton(BTN_MONTH), KeyboardButton(BTN_ATTENDANCE)]],
-    resize_keyboard=True,
-)
+BTN_CLOSE, BTN_CLOSES, BTN_CENTER = "🔒 قفل حسابات اليوم", "🔒 القفولات", "🏥 "
+REMIND_CLOSE_TIME = os.getenv("RECEPTION_CLOSE_REMIND_TIME", "22:15")  # تذكير مسؤول المركز إذا ما قفل
 
-NOT_ADMIN = ("هذا البوت لمدراء <b>مركز الأمير للطب البديل</b>.\n"
+
+def keyboard(user) -> ReplyKeyboardMarkup:
+    rows = [[KeyboardButton(BTN_TODAY), KeyboardButton(BTN_YESTERDAY)], [KeyboardButton(BTN_MONTH), KeyboardButton(BTN_ATTENDANCE)]]
+    if user.center_id:
+        rows.append([KeyboardButton(BTN_CLOSE)])
+    else:
+        rows.append([KeyboardButton(BTN_CENTER + core.center_name(core.chosen_center(user))), KeyboardButton(BTN_CLOSES)])
+    return ReplyKeyboardMarkup(rows, resize_keyboard=True)
+
+
+def _centers_menu(user) -> InlineKeyboardMarkup:
+    current = core.chosen_center(user)
+    rows = [[InlineKeyboardButton(("✅ " if current is None else "") + "كل المراكز", callback_data="center:0")]]
+    for c in core.centers():
+        rows.append([InlineKeyboardButton(("✅ " if current == c.id else "") + c.name, callback_data=f"center:{c.id}")])
+    return InlineKeyboardMarkup(rows)
+
+
+NOT_ADMIN = ("هذا البوت لمدراء <b>مراكز الأمير للطب البديل</b>.\n"
              "الموظفين يسجّلون حضورهم من شاشة الحضور بكاميرا البي سي.")
 
 
@@ -61,11 +78,15 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             if linked is None:
                 await _reply(update, "⚠️ رابط الربط غلط أو خلص. اطلب رابط جديد من صفحة المستخدمين بالنظام.")
             else:
-                await _reply(update, f"أهلاً <b>{linked[1]}</b> 👋\nتم ربط حسابك كمدير. توصلك التقارير والإشعارات هنا.", reply_markup=ADMIN_KEYBOARD)
+                user = core.admin_for(uid)
+                scope = (f"مسؤول <b>{core.center_name(user.center_id)}</b>: توصلك تقارير مركزك، وتكدر تقفل حساباته كل يوم."
+                         if user.center_id else "مالك: تشوف كل المراكز، وتكدر تختار مركز من زر 🏥.")
+                await _reply(update, f"أهلاً <b>{linked[1]}</b> 👋\nتم ربط حسابك — {scope}", reply_markup=keyboard(user))
             return
 
-        if core.admin_for(uid):
-            await _reply(update, "أهلاً 👋 اختار شنو تريد تشوف:", reply_markup=ADMIN_KEYBOARD)
+        user = core.admin_for(uid)
+        if user:
+            await _reply(update, "أهلاً 👋 اختار شنو تريد تشوف:", reply_markup=keyboard(user))
         else:
             await _reply(update, NOT_ADMIN)
     finally:
@@ -76,44 +97,105 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 async def admin_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     try:
-        if core.admin_for(_uid(update)) is None:
+        user = core.admin_for(_uid(update))
+        if user is None:
             await _reply(update, NOT_ADMIN)
             return
         text = update.effective_message.text or ""
         today = date.today()
+        cid = core.chosen_center(user)
         pdf_kind = None
         if text in (BTN_TODAY, "/today", "الدخل"):
-            msg, pdf_kind = core.day_report(today), "today"
+            msg, pdf_kind = core.day_report(today, cid), "today"
         elif text in (BTN_YESTERDAY, "/yesterday"):
-            msg, pdf_kind = core.day_report(today - timedelta(days=1)), "yesterday"
+            msg, pdf_kind = core.day_report(today - timedelta(days=1), cid), "yesterday"
         elif text in (BTN_MONTH, "/month"):
-            msg, pdf_kind = core.month_report(today), "month"
+            msg, pdf_kind = core.month_report(today, cid), "month"
         elif text in (BTN_ATTENDANCE, "/attendance"):
-            msg = core.attendance_report(today)
+            msg = core.attendance_report(today, cid)
+        elif text in (BTN_CLOSE, "/close") and user.center_id:
+            confirm = InlineKeyboardMarkup([[
+                InlineKeyboardButton("✅ أقفل", callback_data=f"close:{today.isoformat()}"),
+                InlineKeyboardButton("إلغاء", callback_data="close:no"),
+            ]])
+            await _reply(update, core.close_preview(user.center_id, today), reply_markup=confirm)
+            return
+        elif text in (BTN_CLOSES, "/closes") and not user.center_id:
+            msg = core.closes_status(today)
+        elif text.startswith(BTN_CENTER) or text == "/center":
+            if user.center_id:
+                msg = f"حسابك لـ <b>{core.center_name(user.center_id)}</b> بس."
+            else:
+                await _reply(update, "اختار المركز اللي تريد تقاريره:", reply_markup=_centers_menu(user))
+                return
         else:
             msg = "اختار من الأزرار تحت 👇"
-        await _reply(update, msg, reply_markup=ADMIN_KEYBOARD)
+        await _reply(update, msg, reply_markup=keyboard(user))
         if pdf_kind:
             # التقرير الكامل بملف PDF: المراجعين ودفعاتهم، والصرفيات بالتفصيل
-            data, filename, title = report_for(pdf_kind, today)
+            data, filename, title = report_for(pdf_kind, today, cid)
             await update.effective_message.reply_document(io.BytesIO(data), filename=filename, caption=f"📄 {title}")
+    finally:
+        db.remove()
+
+
+async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """أزرار الرسائل: اختيار المركز (للمالك)، وتأكيد قفل الحسابات (لمسؤول المركز)."""
+    query = update.callback_query
+    try:
+        user = core.admin_for(_uid(update))
+        if user is None:
+            await query.answer("مو مسموح.", show_alert=True)
+            return
+        data = query.data or ""
+        if data.startswith("center:") and not user.center_id:
+            cid = int(data.split(":", 1)[1] or 0)
+            core.choose_center(user, cid or None)
+            name = core.center_name(core.chosen_center(user))
+            await query.answer(name)
+            await query.edit_message_text(f"🏥 صارت التقارير على: <b>{name}</b>", parse_mode=ParseMode.HTML)
+            await _reply(update, "اختار شنو تريد تشوف:", reply_markup=keyboard(user))
+        elif data == "close:no":
+            await query.answer("انلغى")
+            await query.edit_message_text("انلغى القفل. تكدر تقفل بعدين من زر 🔒.")
+        elif data.startswith("close:") and user.center_id:
+            day = date.fromisoformat(data.split(":", 1)[1])
+            if day != date.today():
+                await query.answer("هذا الزر قديم. اضغط 🔒 مرة ثانية.", show_alert=True)
+                return
+            rec, old = core.close_day(user.center_id, day, user.username)
+            notice = core.close_notice(rec, old)
+            await query.answer("تم القفل ✅")
+            await query.edit_message_text("✅ تم قفل الحسابات.\n\n" + notice, parse_mode=ParseMode.HTML)
+            for chat_id in core.owner_chat_ids():
+                if chat_id != user.telegram_id:
+                    await _safe_send(context.application, chat_id, notice)
+        else:
+            await query.answer()
     finally:
         db.remove()
 
 
 # ---------------------------------------------------------------- المهام التلقائية
 
-async def _send_admins(app: Application, text: str, photo_name: str = "") -> None:
-    for chat_id in core.admin_chat_ids():
-        try:
-            path = PHOTO_DIR / photo_name if photo_name else None
-            if path and path.exists():
-                with open(path, "rb") as f:
-                    await app.bot.send_photo(chat_id, f, caption=text, parse_mode=ParseMode.HTML)
-            else:
-                await app.bot.send_message(chat_id, text, parse_mode=ParseMode.HTML)
-        except Exception:  # مدير سد البوت مثلاً، ما نوقف الباقين
-            log.exception("send to admin %s failed", chat_id)
+async def _safe_send(app: Application, chat_id: str, text: str, photo_name: str = "") -> None:
+    try:
+        path = PHOTO_DIR / photo_name if photo_name else None
+        if path and path.exists():
+            with open(path, "rb") as f:
+                await app.bot.send_photo(chat_id, f, caption=text, parse_mode=ParseMode.HTML)
+        else:
+            await app.bot.send_message(chat_id, text, parse_mode=ParseMode.HTML)
+    except Exception:  # مدير سد البوت مثلاً، ما نوقف الباقين
+        log.exception("send to %s failed", chat_id)
+
+
+async def _send_pdf(app: Application, chat_id: str, kind: str, today: date, center_id: int | None) -> None:
+    try:
+        data, filename, title = report_for(kind, today, center_id)
+        await app.bot.send_document(chat_id, io.BytesIO(data), filename=filename, caption=f"📄 {title}")
+    except Exception:
+        log.exception("send report pdf to %s failed", chat_id)
 
 
 async def _tick(app: Application) -> None:
@@ -128,30 +210,47 @@ async def _tick(app: Application) -> None:
         icon = "🟢" if kind == "in" else "🏁"
         source = {"camera": "بكاميرا البي سي", "telegram": "بالتليكرام", "pin": "بشاشة الحضور", "manual": "يدوي"}.get(rec.source, "")
         note = core.timing_note(at, kind)
-        await _send_admins(
-            app,
-            f"{icon} <b>{rec.employee.name}</b> {verb} الساعة {core._hm(at)} {source}" + (f"\n⚠️ {note}" if note else ""),
-            rec.photo_in if kind == "in" else rec.photo_out,
-        )
+        multi = len(core.centers()) > 1
+        text = (f"{icon} <b>{rec.employee.name}</b> {verb} الساعة {core._hm(at)} {source}"
+                + (f"\n🏥 {rec.center.name}" if multi else "") + (f"\n⚠️ {note}" if note else ""))
+        for chat_id in core.recipients(rec.center_id):
+            await _safe_send(app, chat_id, text, rec.photo_in if kind == "in" else rec.photo_out)
         since = max(since, at)
     core.set_setting("notified_since", since.isoformat())
 
     if now.strftime("%H:%M") >= LATE_TIME and today.weekday() not in OFF_DAYS and core.get_setting("late_sent") != today.isoformat():
         core.set_setting("late_sent", today.isoformat())
-        absent = core.absent_today(today)
-        if absent:
+        owner_lines = []
+        for c in core.centers():
+            absent = core.absent_today(today, c.id)
+            if not absent:
+                continue
             names = "\n".join(f"• {e.name}" for e in absent)
-            await _send_admins(app, f"⏰ <b>لحد الساعة {LATE_TIME} ما سجّلوا حضور:</b>\n{names}")
+            owner_lines.append(f"<b>{c.name}</b>\n{names}")
+            for chat_id in core.manager_chat_ids(c.id):
+                await _safe_send(app, chat_id, f"⏰ <b>لحد الساعة {LATE_TIME} ما سجّلوا حضور:</b>\n{names}")
+        if owner_lines:
+            for chat_id in core.owner_chat_ids():
+                await _safe_send(app, chat_id, f"⏰ <b>لحد الساعة {LATE_TIME} ما سجّلوا حضور:</b>\n\n" + "\n\n".join(owner_lines))
+
+    # تذكير مسؤول المركز اللي بعده ما قفل حساباته
+    if now.strftime("%H:%M") >= REMIND_CLOSE_TIME and core.get_setting("close_remind_sent") != today.isoformat():
+        core.set_setting("close_remind_sent", today.isoformat())
+        for c in core.centers():
+            if core.close_of(c.id, today) is None:
+                for chat_id in core.manager_chat_ids(c.id):
+                    await _safe_send(app, chat_id, f"⏳ لا تنسى تقفل حسابات اليوم لـ <b>{c.name}</b> من زر «{BTN_CLOSE}».")
 
     if now.strftime("%H:%M") >= REPORT_TIME and core.get_setting("report_sent") != today.isoformat():
         core.set_setting("report_sent", today.isoformat())
-        await _send_admins(app, core.day_report(today) + "\n\n" + core.attendance_report(today))
-        data, filename, title = report_for("today", today)
-        for chat_id in core.admin_chat_ids():
-            try:
-                await app.bot.send_document(chat_id, io.BytesIO(data), filename=filename, caption=f"📄 {title}")
-            except Exception:
-                log.exception("send report pdf to %s failed", chat_id)
+        # كل مسؤول مركز: تقرير مركزه. المالكين: تقرير كل المراكز سوا
+        for c in core.centers():
+            for chat_id in core.manager_chat_ids(c.id):
+                await _safe_send(app, chat_id, core.day_report(today, c.id) + "\n\n" + core.attendance_report(today, c.id))
+                await _send_pdf(app, chat_id, "today", today, c.id)
+        for chat_id in core.owner_chat_ids():
+            await _safe_send(app, chat_id, core.day_report(today) + "\n\n" + core.closes_status(today))
+            await _send_pdf(app, chat_id, "today", today, None)
 
 
 async def _loop(app: Application) -> None:
@@ -173,7 +272,7 @@ async def _post_init(app: Application) -> None:
         core.set_setting("notified_since", datetime.now().isoformat())
     # إذا البوت اشتغل بعد وقت التقرير أو التنبيه، ما نرسلهن متأخرات لنفس اليوم
     now = datetime.now()
-    for key, at in (("report_sent", REPORT_TIME), ("late_sent", LATE_TIME)):
+    for key, at in (("report_sent", REPORT_TIME), ("late_sent", LATE_TIME), ("close_remind_sent", REMIND_CLOSE_TIME)):
         if now.strftime("%H:%M") >= at and not core.get_setting(key):
             core.set_setting(key, now.date().isoformat())
     db.remove()
@@ -215,6 +314,7 @@ def build(token: str, proxy: str = "") -> Application:
         builder = builder.proxy(proxy).get_updates_proxy(proxy)
     app = builder.build()
     app.add_handler(CommandHandler("start", start))
+    app.add_handler(CallbackQueryHandler(on_button))
     app.add_handler(MessageHandler(filters.TEXT | filters.COMMAND, admin_text))
     app.add_error_handler(_on_error)
     return app

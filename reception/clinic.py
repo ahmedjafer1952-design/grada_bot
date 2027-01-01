@@ -13,22 +13,28 @@ from .app import (
     _suggestions,
     admin_required,
     app,
+    check_center,
     db,
     require,
+    scoped,
+    write_center,
 )
-from .models import Appointment, Employee, Invoice, Patient, Service, Visit
+from .models import Appointment, Center, Employee, Invoice, Patient, Service, Visit
 
 GENDERS = ["ذكر", "أنثى"]
 
 
 def _therapists() -> list[Employee]:
-    return db.scalars(
-        select(Employee).where(Employee.active.is_(True), Employee.is_therapist.is_(True)).order_by(Employee.name)
-    ).all()
+    return db.scalars(scoped(
+        select(Employee).where(Employee.active.is_(True), Employee.is_therapist.is_(True)).order_by(Employee.name),
+        Employee.center_id,
+    )).all()
 
 
 def _employee_or_none(value) -> Employee | None:
     emp = db.get(Employee, _int(value)) if value else None
+    if emp and g.center_id and emp.center_id != g.center_id:
+        return None
     return emp if emp and emp.active else None
 
 
@@ -162,6 +168,7 @@ def visit_new(patient_id: int):
     db.add(Visit(
         patient_id=p.id,
         therapist_id=therapist.id if therapist else None,
+        center_id=write_center(),
         at=datetime.now().replace(microsecond=0),
         pain_level=min(max(int(pain), 0), 10) if pain.isdigit() else None,
         notes=request.form.get("notes", "").strip(),
@@ -186,6 +193,7 @@ def _warn_balance(p: Patient) -> None:
 @require("patients")
 def visit_edit(visit_id: int):
     v = db.get(Visit, visit_id) or abort(404)
+    check_center(v.center_id)
     pain = request.form.get("pain_level", "").strip()
     v.pain_level = min(max(int(pain), 0), 10) if pain.isdigit() else None
     v.notes = request.form.get("notes", "").strip()
@@ -200,6 +208,7 @@ def visit_edit(visit_id: int):
 @admin_required
 def visit_delete(visit_id: int):
     v = db.get(Visit, visit_id) or abort(404)
+    check_center(v.center_id)
     if v.appointment_id:
         appt = db.get(Appointment, v.appointment_id)
         if appt and appt.status == "done":
@@ -218,11 +227,12 @@ def appointments():
     day = _date(request.args.get("day"), date.today())
     therapist_id = _int(request.args.get("therapist"))
     start = datetime.combine(day, time.min)
-    stmt = (
+    stmt = scoped(
         select(Appointment)
         .options(selectinload(Appointment.patient).options(*_with_balance()), selectinload(Appointment.therapist))
         .where(Appointment.start >= start, Appointment.start < start + timedelta(days=1))
-        .order_by(Appointment.start)
+        .order_by(Appointment.start),
+        Appointment.center_id,
     )
     if therapist_id:
         stmt = stmt.where(Appointment.therapist_id == therapist_id)
@@ -249,6 +259,7 @@ def _conflicts(appt: Appointment) -> list[str]:
             Appointment.start < day_start + timedelta(days=1),
             Appointment.status == "booked",
             Appointment.id != (appt.id or 0),
+            Appointment.center_id == appt.center_id,
         )
     ).all()
     warnings = []
@@ -316,12 +327,16 @@ def appointment_new():
         if error:
             flash(error, "error")
             return _appointment_form(None)
+        center_id = write_center()
         # حجز عدة مواعيد مرة وحدة (مثلاً 10 جلسات، كل يومين)
         repeat = min(max(_int(request.form.get("repeat"), 1), 1), 30)
         every = min(max(_int(request.form.get("every"), 1), 1), 30)
         created = []
         for n in range(repeat):
-            appt = Appointment(**{**fields, "start": fields["start"] + timedelta(days=n * every)}, created_by=g.user.username)
+            appt = Appointment(
+                **{**fields, "start": fields["start"] + timedelta(days=n * every)},
+                created_by=g.user.username, center_id=center_id,
+            )
             db.add(appt)
             db.flush()
             db.refresh(appt)
@@ -343,6 +358,7 @@ def appointment_new():
 @require("appointments")
 def appointment_edit(appt_id: int):
     appt = db.get(Appointment, appt_id) or abort(404)
+    check_center(appt.center_id)
     if request.method == "POST":
         fields, error = _read_appointment_fields()
         if error:
@@ -365,6 +381,7 @@ def appointment_edit(appt_id: int):
 def appointment_status(appt_id: int):
     """حضر = تنسجل جلسة وتنخصم من رصيده. أي حالة ثانية تلغي الجلسة إذا كانت مسجلة."""
     appt = db.get(Appointment, appt_id) or abort(404)
+    check_center(appt.center_id)
     status = request.form.get("status")
     if status not in Appointment.STATUS_LABELS:
         abort(400)
@@ -378,6 +395,7 @@ def appointment_status(appt_id: int):
             patient_id=appt.patient_id,
             therapist_id=appt.therapist_id,
             appointment_id=appt.id,
+            center_id=appt.center_id,
             card_id=card.id if card else None,
             at=now if appt.start.date() == now.date() else appt.start,
             created_by=g.user.username,
@@ -401,6 +419,10 @@ def appointment_status(appt_id: int):
 @require("services")
 def services():
     if request.method == "POST":
+        if not g.user.is_owner and len(db.scalars(select(Center.id)).all()) > 1:
+            # الأسعار مشتركة بين كل المراكز، فالمالكين بس يغيّرونها
+            flash("الخدمات والأسعار مشتركة بين المراكز، يغيّرها المالك بس.", "error")
+            return redirect(url_for("services"))
         service_id = _int(request.form.get("service_id"))
         s = db.get(Service, service_id) if service_id else Service()
         name = request.form.get("name", "").strip()
@@ -425,6 +447,9 @@ def services():
 @app.route("/services/<int:service_id>/toggle", methods=["POST"])
 @require("services")
 def service_toggle(service_id: int):
+    if not g.user.is_owner and len(db.scalars(select(Center.id)).all()) > 1:
+        flash("الخدمات والأسعار مشتركة بين المراكز، يغيّرها المالك بس.", "error")
+        return redirect(url_for("services"))
     s = db.get(Service, service_id) or abort(404)
     s.active = not s.active
     db.commit()
